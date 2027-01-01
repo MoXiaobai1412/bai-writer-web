@@ -1,0 +1,34 @@
+dialog:has(#forks){width:min(95vw,870px);max-height:93dvh}
+
+#forks{overflow-wrap:anywhere}
+#forks summary{cursor:pointer;color:var(--accent);margin-top:10px}
+#forks textarea{line-height:1.75;color:var(--ink)}
+.forkSteps{display:flex;gap:5px;margin-bottom:18px}
+.forkSteps span{border-top:3px solid var(--line);color:var(--muted);flex:1;padding-top:6px;font-size:13px}
+.forkSteps .reached{color:var(--accent);border-color:var(--accent)}
+.forkSteps [aria-current]{font-weight:700}
+.forkLine,.forkControls,#forkStatus{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.forkLine{justify-content:space-between}
+.forkLine b{font-size:16px}
+.forkControls{margin-top:15px}
+.forkControls button:last-child,#forkStatus button{margin-left:auto}
+.forkBadge,.forkExcerpt mark,#forkStatus{background:var(--tint);color:var(--accent);padding:4px 8px;border-radius:7px}
+.forkExcerpt{background:var(--rail);border-radius:10px;padding:12px 14px;margin:10px 0;line-height:1.95;white-space:pre-wrap}
+.forkExcerpt mark{font-size:12px;margin:0 4px;background:var(--accent);color:var(--paper)}
+.forkCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,219px),1fr));gap:12px;margin:13px 0}
+.forkCard{display:flex;flex-direction:column;padding:16px;border-radius:13px;border:1px solid var(--line);line-height:1.75}
+.forkCard strong{color:var(--accent);font-size:16px;margin-bottom:8px}
+.forkCard dl{border-top:1px solid var(--line);padding-top:12px;display:grid;grid-template-columns:auto 1fr;gap:8px;font-size:13px}
+.forkCard dt{color:var(--muted)}
+.forkCard dd{margin:0}
+.forkCard button{margin-top:auto;background:var(--tint);color:var(--accent);justify-content:center}
+.forkCard button:hover{background:var(--accent);color:var(--paper)}
+#forkStatus{margin-bottom:10px}
+#forkStatus progress{width:64px;accent-color:var(--accent)}
+@media(max-width:640px){
+ dialog:has(#forks){padding:14px}
+ .forkControls{font-size:13px;gap:4px}
+ .forkControls button,#forkStatus button{gap:3px;padding:9px 6px}
+ .forkControls svg{width:14px}
+ #forks textarea{font-size:16px}
+}

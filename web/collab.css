@@ -1,0 +1,42 @@
+.trialPage{--paper:#fffefa;--rail:#f4f5ef;--line:#dfe6dc;--ink:#183630;--muted:#61746d;--accent:#206854;--tint:#dcece3;background:var(--rail);color:var(--ink);font:15px/1.7 system-ui;margin:0}
+.trialPage *{box-sizing:border-box}
+.trialPage>header{display:flex;align-items:center;gap:10px;padding:16px 5vw;background:var(--paper);font-weight:700;border-bottom:1px solid var(--line)}
+.trialPage>header span{font-weight:400;color:var(--muted);font-size:13px}
+.trialPage #trial{max-width:850px;margin:20px auto;padding:clamp(14px,4vw,38px);background:var(--paper);border-radius:18px}
+#workspaceDialog:has(.co){width:min(1000px,96vw)}
+.co{overflow-wrap:anywhere;color:var(--ink);min-width:0}
+.co :is(h2,h3){margin:12px 0;line-height:1.45;color:var(--ink)}
+.co :is(p,small){color:var(--muted);white-space:pre-wrap}
+.co :is(button,input,select,textarea){font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0;max-width:100%}
+.co :is(input:not([type=checkbox]),select,textarea){width:100%}
+.co button{cursor:pointer;font-size:14px;white-space:normal;justify-content:center}
+.co button:hover,.co .coSelected,.coBadge{background:var(--tint);color:var(--accent)}
+.coBadge{padding:3px 10px;border-radius:18px}
+.co button:disabled{opacity:.55;cursor:wait}
+.co button.coMain{background:var(--accent);color:var(--paper)}
+.co button.coDanger{color:#b54d46}
+.co :is(.coTop,.coTabs){display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:10px 0}
+.coTabs button{flex:1;min-width:90px;border:0}
+.coTop :is(h3,b){flex:1;min-width:100px}
+.coTop select{flex:1;min-width:110px}
+.coNav{position:sticky;top:0;background:var(--paper);padding:8px 0;z-index:2}
+.coColumns,.coFields{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.coCard,.coFeedback{padding:18px;border:1px solid var(--line);min-width:0;border-radius:15px;margin-bottom:12px;background:var(--rail)}
+.co label{display:block;margin:9px 0}
+.co .coChoices{max-height:235px;overflow:auto}
+.coChoices label{display:flex;align-items:center;gap:10px;padding:8px 4px;margin:0;border-bottom:1px solid var(--line)}
+.coChoices label span{flex:1}
+.coChoices input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);flex:none}
+.co summary{cursor:pointer;color:var(--accent);padding:10px 0}
+.co .coBody,.coChanges{width:100%;height:51vh;min-height:210px;resize:vertical;padding:18px;font:18px/2 'Songti SC',serif;overflow:auto;white-space:pre-wrap}
+.coChanges{height:auto;max-height:62vh}
+.coChanges ins{background:#a7edb877}.coChanges del{background:#eea59466}
+.co blockquote{margin:12px 0;padding:10px 15px;border-left:3px solid var(--accent);white-space:pre-wrap}
+.coNotice:not(:empty),.coEmpty{padding:15px;border-radius:12px;background:var(--tint);color:var(--ink)}
+.coFeedback{margin-top:14px}.coFeedback textarea{margin:10px 0}
+@media(max-width:680px){.coColumns{grid-template-columns:1fr}.coCard{padding:12px}.coTabs button{flex-basis:40%}.trialPage #trial{margin:0}.co .coBody{padding:12px;font-size:17px}}
+
+.shelfAI{flex-wrap:wrap!important}
+#rankRows [draggable]{cursor:grab;border-bottom:1px solid var(--line);padding:6px}
+#rankRows button{padding:6px}
+#explicitRef{margin:12px 0}

@@ -1,0 +1,66 @@
+/* Compact two-column writing tools and the chapter conversation. */
+.authorBar.authorOptions{flex-wrap:wrap;justify-content:flex-start}
+.authorOptions label{white-space:nowrap;font-size:13px}
+.authorOptions #authorMode{margin-left:auto;max-width:100%;font-size:12px}
+.authorRefs pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7}
+.authorRefs h4{margin:14px 0 4px;color:var(--accent)}
+.authorRefs .proposal summary{cursor:pointer}
+.authorTools .authorHero{display:flex;width:100%;margin:5px 0 15px;gap:12px;align-items:center;color:white;background:linear-gradient(110deg,#195648,#287964);border-radius:13px;padding:14px}
+.authorHero span{display:grid;flex:1;gap:2px}
+.authorHero svg:first-child{width:22px;height:22px;color:#ffe1aa}
+.authorHero b{font-size:15px;letter-spacing:.04em}
+.authorHero small{font-size:12px;color:#e5f6ee}
+.authorHero:hover{filter:brightness(1.08)}
+.authorTools h3{display:flex;align-items:center;gap:9px;color:var(--ink);font-size:13px;margin:16px 0 8px}
+.authorTools h3:after{content:"";height:1px;background:var(--line);flex:1}
+.authorTools .authorGrid button{padding:9px 7px;gap:6px;border-radius:9px}
+.authorGrid svg{color:var(--accent);width:16px;height:16px}
+.authorTools .authorGrid button:hover{border-color:var(--accent)}
+#liveReason,.reasonBadge{display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.65;color:var(--accent);margin:5px 0 7px}
+#liveReason:empty{display:none}
+.reasonBadge svg{width:15px;height:15px}
+.flowWait,.sampleBar{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.flowWait button,.sampleBar button{background:var(--paper);color:var(--accent);padding:5px 10px;white-space:nowrap}
+.sampleBar{background:var(--rail);border-radius:10px;padding:8px 12px}
+.voiceGuide pre{line-height:1.85}
+#composer .moreIdeas{border:0;padding:0;margin:0 0 12px}
+#composer .writingTitle{padding:5px 0 9px;border-bottom:1px solid var(--line);margin:0 0 10px}
+#composer .writingTitle button{background:var(--rail);color:var(--accent);font-size:13px}
+#composer .aiGrid label{color:var(--ink)}
+dialog:has(#authorPanel){padding:18px 23px 20px;width:min(730px,96vw)}
+dialog:has(#authorPanel) header{margin-bottom:2px}
+#authorPanel{height:min(77dvh,780px);gap:9px}
+#authorLog{padding:12px 5px;overscroll-behavior:contain}
+.authorOptions label{margin:0 0 0 2px;color:var(--ink)}
+.authorBar select{padding:7px 9px;color:var(--accent);background:var(--rail)}
+#authorInput,.editProposal textarea{color:var(--ink);font-size:15px;line-height:1.75;border-radius:11px}
+#authorInput{padding:11px 13px;min-height:65px}
+#authorStatus{font-size:12px;overflow-wrap:anywhere}
+#authorPanel [data-a=newAuthor]{color:var(--accent);background:var(--rail)}
+#authorPanel [data-a=stopAuthor]{color:var(--accent);border:1px solid var(--line)}
+.authorWelcome{text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100%;padding:14px}
+.authorWelcome>svg{width:36px;height:36px;color:var(--accent)}
+.authorWelcome h3{font-size:21px;margin:9px 0 5px}
+.authorWelcome p{margin:0 0 23px;line-height:1.7}
+.authorWelcome>div{display:grid;grid-template-columns:1fr 1fr;gap:9px;width:min(100%,380px)}
+.authorWelcome button{padding:12px;justify-content:center;border:1px solid var(--line);border-radius:11px}
+.authorWelcome button svg{color:var(--accent)}
+.authorA details.sourceNote,.authorA details.planNote{background:none;font-size:13px;border-left:2px solid var(--line);border-radius:0;padding:2px 10px}
+.authorA details.sourceNote{color:var(--muted)}
+.planWorking{white-space:pre-wrap;line-height:1.8;margin:15px 0;background:var(--rail);padding:14px;border-radius:12px;overflow-wrap:anywhere}
+.editProposal{padding:10px 12px;border:1px solid var(--line);margin-top:10px;border-radius:10px}
+.editProposal .check{margin:0;color:var(--accent)}
+.editProposal textarea{margin-top:7px}
+.editProposal:not(:has(:checked)) textarea{opacity:.6}
+@media(max-width:580px){
+ dialog:has(#authorPanel){padding:10px 13px 14px;max-height:98dvh}
+ #authorPanel{gap:6px;height:min(80dvh,calc(100dvh - 95px))}
+ .authorWelcome{padding:8px 1px}
+ .authorWelcome p{margin-bottom:12px}
+ .authorWelcome button{font-size:13px;gap:5px;padding:10px 3px}
+ .authorBar button{padding:8px 10px;gap:5px}
+ .authorBar select{max-width:62%}
+ #authorInput{font-size:16px;max-height:100px}
+ .authorA{font-size:14px}
+}
+@media(max-height:530px){#authorInput{height:62px}#authorPanel{gap:4px}.authorWelcome{justify-content:flex-start}.authorWelcome>svg{display:none}}

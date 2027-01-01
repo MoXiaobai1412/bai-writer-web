@@ -1,0 +1,80 @@
+dialog:has(.workshop){width:min(740px,95vw);max-height:92dvh}
+.flowLinks,.progressText{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}
+.flowLinks button{font-size:13px;padding:9px 11px}
+.flowLinks button:not(.solid){color:var(--accent);background:var(--tint)}
+.flowLinks button:hover{filter:brightness(.95)}
+.flowLinks .solid,.turn .flowLinks button{margin-left:auto}
+.flowLinks.outputs button{max-width:100%;text-align:left}
+.workshop p,.workshop pre,.workshop blockquote,.step,.bubble{overflow-wrap:anywhere}
+.workshop pre,.workshop blockquote,.bubble div{white-space:pre-wrap;font:inherit;line-height:1.8;margin:6px 0}
+.workshop blockquote{border-left:3px solid var(--accent);padding:8px 13px;background:var(--rail)}
+.workshop .cursorMark{color:#d78634}
+.workshop .contextList{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0}
+.workshop .check{color:var(--ink);margin:0;padding:8px 12px;background:var(--rail);border-radius:8px}
+.workshop .check:has(:checked){background:var(--tint);color:var(--accent)}
+.workshop .check input,.refCard input[type=checkbox]{width:auto;display:inline-block;accent-color:var(--accent);margin:0 7px 0 0}
+.flowWait{position:sticky;top:0;background:var(--tint);padding:12px;color:var(--accent);border-radius:8px;z-index:1}
+.progressText{justify-content:space-between;margin-bottom:2px}
+.progressText strong{font-size:24px;color:var(--accent)}
+.steps,#messages,#turns{max-height:39dvh;overflow:auto;scrollbar-width:thin}
+.step{display:flex;gap:12px;padding:9px;border-bottom:1px solid var(--line);color:var(--muted)}
+.step svg{margin-top:3px}.step.completed{color:var(--accent)}.step.now{background:var(--tint);color:var(--ink)}
+.workshop summary{cursor:pointer;font-weight:600}
+.step summary{font-size:12px;font-weight:400}
+.bubble,.proposal,.refCard,.turn{padding:13px 16px;border:1px solid var(--line);border-radius:12px;margin:9px 0;background:var(--rail)}
+.bubble.user{margin-left:12%;background:var(--tint)}.bubble.assistant{margin-right:8%}
+.bubble b,.turn b{color:var(--accent)}
+.turn .flowLinks{margin:0 0 7px}
+.turn button{padding:5px 9px}
+.workshop textarea{line-height:1.7}
+.refCard>summary{display:flex;align-items:center;gap:4px}
+.refCard>summary:after{content:'展开';margin-left:auto;color:var(--accent);font-size:12px}
+.refCard[open]>summary:after{content:'收起'}
+@media(max-width:650px){
+ dialog:has(.workshop){padding:14px}
+ .flowLinks{gap:5px}
+ .flowLinks button{font-size:12px;padding:8px 7px;gap:4px}
+ .shelfInner>.flowLinks{display:grid;grid-template-columns:1fr 1fr}
+ .shelfInner>.flowLinks button{justify-content:center}
+ .proposal,.turn,.refCard{padding:9px}
+ .flowLinks .solid{margin-left:0}
+}
+dialog:has(.agent){width:min(1060px,96vw);padding:20px 24px}
+dialog:has(.agent) header{margin-bottom:6px}
+.agent>.flowLinks{margin:0}
+.agent>.flowLinks [data-a=libraryChat]{display:none}
+.agent>label{display:flex;align-items:center;gap:12px;margin:10px 0}
+.agent>label select{width:min(70%,390px);margin:0}
+.agentLayout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:18px}
+.agentChat,.agentReview{display:flex;flex-direction:column;height:clamp(390px,calc(90dvh - 220px),760px);min-width:0}
+.agentReview{border-left:1px solid var(--line);padding-left:18px;overflow:auto}
+.agentReview h3{margin:4px 0}
+.agentReview .row{white-space:normal;text-align:left}
+.agentCards,.agent #messages{flex:1;min-height:0;overflow:auto;max-height:none;scrollbar-width:thin}
+.agent .bubble{line-height:1.7}
+.agent .bubble div{font-size:15px}
+.agent .bubble details,.agent .bubble button{font-size:12px;color:var(--accent)}
+.agent .bubble.system{font-size:12px;background:none;border:none}
+.agent .agentWarning{color:#c47834}
+.agent .proposal{font-size:13px;overflow-wrap:anywhere}
+.agent .proposal details{margin:10px 0}
+.agent .proposal pre{max-height:260px;overflow:auto}
+.agent .proposal button{font-size:12px;color:var(--muted)}
+.agent .flowLinks{margin:6px 0}
+.agentSettings{display:flex;gap:8px}
+.agentSettings select{min-width:0;font-size:13px}
+.agentSettings select:first-child{width:135px;flex:none}
+.agent #chatInput{margin:6px 0 0;resize:vertical}
+.agent #chatInput:focus{border-color:var(--accent)}
+.agent .flowWait{position:absolute;top:8px;left:20%;right:20%;text-align:center}
+@media(max-width:760px){
+ dialog:has(.agent){padding:12px}
+ .agentLayout{display:block}
+ .agentChat{height:max(440px,62dvh)}
+ .agentReview{margin-top:12px;padding:10px 0;height:auto;border:0;border-top:1px solid var(--line)}
+ .agentCards{max-height:60dvh;flex:auto}
+ .agent .flowLinks small{display:none}
+ .agent .bubble{padding:9px}
+ .agentSettings select:first-child{width:120px}
+}
+

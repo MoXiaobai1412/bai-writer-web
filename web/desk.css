@@ -1,0 +1,68 @@
+body[data-skin="松竹"]:not(.dark){--paper:#f5faf4;--rail:#eaf2e9;--line:#d9e7d8;--accent:#316746;--tint:#daebd8}
+body[data-skin="暖杏"]:not(.dark){--paper:#fff7ea;--rail:#f6ecdd;--line:#ebddc8;--ink:#493826;--accent:#98532e;--tint:#fae1c9;--muted:#856f5d}
+body[data-skin="雾蓝"]:not(.dark){--paper:#f7faff;--rail:#ecf2fa;--ink:#213a53;--accent:#325e9b;--line:#d8e3f3;--tint:#dceaff;--muted:#667b95}
+body[data-skin="紫藤"]:not(.dark){--paper:#fcfaff;--rail:#f3effa;--ink:#392e4f;--accent:#7652a2;--line:#e4daef;--tint:#eae1f9;--muted:#796b8c}
+body[data-paper="横线"] #body{background-image:linear-gradient(transparent calc(100% - 1px),var(--line) 1px);background-size:100% var(--leading);background-origin:content-box;background-attachment:local}
+body[data-paper="点阵"] #body{background-image:radial-gradient(var(--line) .9px,transparent 1px);background-size:18px 18px;background-attachment:local}
+body[data-paper="远山"] #sheet:before{content:'';position:absolute;inset:0;background:url(mountain.svg) bottom center/contain no-repeat;opacity:.14}
+body[data-paper="远山"] #body,#mirror .mention{background:transparent}
+main nav{background:color-mix(in srgb,var(--accent),#081712 58%);width:86px}
+nav strong{font:600 13px/1.4 sans-serif;white-space:nowrap;letter-spacing:0}
+nav button{border-radius:11px;padding:10px 0}
+nav button.on,nav button:hover{background:#ffffff21}
+article header button{padding:8px}
+article header button:disabled{opacity:.32}
+.linkStrip,.deskTop,.deskMeta,.threadBar,#threadForm{display:flex;align-items:center;gap:8px}
+.linkStrip button,.threadBar button,#threadForm button,.deskMeta button,.deskTop button{flex:none;color:var(--accent);background:var(--tint);font-size:13px}
+.linkStrip small{overflow-wrap:anywhere}
+#desk{background:var(--rail);border-bottom:1px solid var(--line);padding:8px 14px;max-height:30vh;overflow:auto;flex:none}
+#desk .deskTop select{min-width:0;flex:1;margin:0}
+.dockHits{display:flex;flex-wrap:wrap;gap:6px}
+.dockHits button{font-size:12px;background:var(--paper);color:var(--accent)}
+#tabsDock .linkedTab:not(.front){color:var(--accent);background:var(--tint)}
+#tabsDock .linkedTab svg{flex:none;width:13px}
+#tabsDock>button[data-a=board]{color:var(--accent)}
+#tabsDock>button{flex:none}
+.focus #desk{display:none}
+.numbers .digits{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.digits>div{border-radius:12px;background:var(--rail);padding:13px 9px}
+.digits b{display:block;font-size:19px;color:var(--accent)}
+.day{display:grid;grid-template-columns:54px 1fr 66px;align-items:center;gap:6px;padding:3px 0;font-variant-numeric:tabular-nums}
+.day div{background:var(--rail);border-radius:8px}.day i{display:block;height:9px;border-radius:8px;background:var(--accent)}
+.day b{text-align:right}.day i.loss{background:#cf7451}
+dialog:has(.agent){width:min(1260px,97vw);max-height:97dvh;padding:14px 20px}
+.agent>.flowLinks{float:right}
+.agent>label{margin:5px 0}
+.agent .threadBar{clear:both;margin:8px 0}
+.threadBar select{min-width:0;max-width:430px}
+#threadForm{margin-bottom:10px}
+.agentChat,.agentReview{height:max(430px,calc(96dvh - 193px))}
+.agent #chatInput{min-height:90px}
+dialog:has(#composer),dialog:has(#liveDraft),dialog:has(#generated){max-height:96dvh}
+dialog #brief{min-height:18dvh}
+#liveDraft,#generated textarea{min-height:52dvh}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes arrive{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+ dialog[open],#refPanel,.agent .bubble:last-child,.numbers{animation:arrive .16s ease-out}
+ button,nav{transition:background-color .16s,color .16s,transform .13s,border-color .18s}
+ button:active{transform:scale(.97)}
+}
+@media(max-width:780px){
+ main nav{width:100%;justify-content:space-around;padding:3px 4px;gap:0}
+ main nav button{padding:5px 4px;font-size:12px}
+ article header button{padding:6px}
+ article header{gap:3px}
+ #sync{font-size:10px}
+
+
+
+
+
+
+ .deskTop button{padding:8px;font-size:12px}
+ dialog:has(.agent){padding:10px}
+ .agent>.flowLinks{float:none}
+ .agentChat{height:max(390px,calc(95dvh - 213px))}
+ .agentReview{height:auto}
+ .agentSettings select:first-child{width:106px}
+}

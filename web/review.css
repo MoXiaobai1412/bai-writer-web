@@ -1,0 +1,56 @@
+dialog:has(#reviewPanel){width:min(690px,95vw);max-height:92dvh;scrollbar-width:thin}
+#reviewPanel{overflow-wrap:anywhere;line-height:1.75}
+#reviewPanel .rvMeta,.rvBar{display:flex;gap:7px;align-items:center}
+.rvMeta{font-size:13px;color:var(--accent)}
+.rvMeta b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rvMeta span{flex:none;margin-left:auto;color:var(--muted)}
+.rvIntro{background:var(--tint);border-radius:12px;margin:14px 0;padding:15px 17px}
+.rvIntro p{color:inherit;margin:5px 0 0}
+.rvIntro strong,.rvIntro b{color:var(--accent)}
+.rvIntro progress{display:block;margin-top:9px}
+.rvBar{flex-wrap:wrap}
+.rvBar button{font-size:13px;gap:6px;padding:8px 11px}
+.rvBar button:not(.solid){color:var(--accent);background:var(--rail)}
+.rvBar button:not(.solid):hover{background:var(--tint)}
+.rvBar small+button,.rvCard .rvBar button{margin-left:auto;flex:none}
+.rvCard{border:1px solid var(--line);border-radius:12px;margin-top:14px;padding:14px 16px}
+.rvCard blockquote{white-space:pre-wrap;margin:10px 0;border-left:3px solid var(--accent);padding:8px 12px;background:var(--rail)}
+.rvCard details{font-size:13px;margin-top:10px}
+.rvCard summary{color:var(--accent);cursor:pointer}
+.rvCard textarea{line-height:1.75;color:var(--ink)}
+.rvApplied .rvText{background:var(--tint)}
+.rvApplied .rvApply small{color:var(--accent)}
+@media(max-width:580px){dialog:has(#reviewPanel){padding:15px}.rvIntro,.rvCard{padding:11px}.rvBar button{padding:8px 7px;font-size:12px;gap:4px}}
+
+#mirror .noteRange{background:rgba(252,190,54,.29);box-shadow:inset 0 -2px #cf912c;color:inherit}
+#mirror .aiRange{background:rgba(150,128,240,.23);box-shadow:inset 0 -2px #9774da}
+#mirror .activeRange{background:rgba(242,165,43,.43)}
+#mirror .activeRange.aiRange{background:rgba(150,128,240,.4)}
+#right:has(#commentList){gap:10px}
+.commentHead,.noteButtons{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.commentHead b{font-size:14px;overflow-wrap:anywhere}
+.commentHead button,.noteButtons button{font-size:12px;padding:7px;gap:4px}
+.commentHead button svg,.noteButtons button svg{width:15px;height:15px}
+.commentHead select{width:auto;flex:1;padding:7px 5px;font-size:13px}
+.commentHead [data-a=optimize]{background:var(--tint);color:var(--accent)}
+.commentCompose{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--paper)}
+#remark{margin:4px 0;padding:5px 0;resize:vertical;max-height:20dvh;min-height:46px;border:none;border-radius:0;background:transparent;font-size:14px}
+.noteButtons{justify-content:flex-end}
+.noteCard{background:var(--paper);border-radius:12px;border:1px solid var(--line);padding:10px;margin:2px 0 12px;overflow-wrap:anywhere}
+.noteCard.picked{border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
+.noteCard p,.emptyNotes{font-size:13px;line-height:1.7;white-space:pre-wrap;margin:8px 0}
+.noteCard .noteQuote{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;text-align:left;padding:5px 9px;border-left:3px solid #dfad4f;border-radius:3px;background:var(--rail);color:var(--muted);font-size:13px;width:100%}
+.noteCard .starred svg{fill:#efb13b;color:#bb811a}
+.noteReply,.suggested{border-top:1px solid var(--line);padding-top:6px}
+.suggested{background:var(--tint);padding:8px;border-radius:7px;margin-bottom:8px}
+.suggested p{margin:2px 0}
+#commentList{min-height:0;overscroll-behavior:contain}
+@media(max-height:520px){#right:has(#commentList){overflow:auto}#commentList{flex:none;overflow:visible}}
+
+
+.authorGrid button[data-a=dialogue]{grid-column:1/-1}
+.dialogueScene{margin-top:12px}
+.dialogueScene>summary{cursor:pointer;padding:10px 12px;background:var(--tint);color:var(--accent);font-weight:600;border-radius:10px}
+.dialogueScene>summary small{display:inline-block;margin-left:12px;font-weight:400}
+.lineVerdict{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;font-size:12px;color:var(--accent)}
+.lineVerdict span{border-radius:6px;padding:3px 8px;background:var(--tint)}

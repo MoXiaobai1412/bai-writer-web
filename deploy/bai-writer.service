@@ -1,0 +1,20 @@
+[Unit]
+Description=bai-writer
+After=network.target
+[Service]
+User=bai-writer
+Group=bai-writer
+StateDirectory=bai-writer
+WorkingDirectory=/var/lib/bai-writer
+ExecStart=/usr/bin/node /opt/bai-writer/server/server.js
+Environment=PUBLIC_URL=https://writer.example.com
+Environment=PORT=8787
+EnvironmentFile=-/etc/bai-writer.env
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+[Install]
+WantedBy=multi-user.target

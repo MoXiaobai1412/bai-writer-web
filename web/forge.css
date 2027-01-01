@@ -1,0 +1,44 @@
+#panes.quad{display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:2px;background:var(--line)}
+#panes.quad #gutter{display:none}
+#panes.quad>section{grid-area:1/1;width:100%;height:100%;margin:0;background:var(--paper);padding:8px}
+#panes.quad #aux{grid-area:1/2}
+#panes.quad [data-slot="0"]{grid-area:2/1}
+#panes.quad [data-slot="1"]{grid-area:2/2}
+#panes:is([data-drop=across],[data-drop=stack]){outline:3px dashed var(--accent);outline-offset:-4px}
+.extraPane{display:flex;flex-direction:column;min-width:0;min-height:0;gap:6px;background:var(--rail);padding:10px}
+.extraPane textarea{min-height:0;flex:1;resize:none;font:17px/1.9 serif}
+.extraPane strong,#aux>div button:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.extraPane.modified button,.kitList .active,#kitSuggestions button.active{background:var(--tint);color:var(--accent)}
+#tools{overflow:auto;scrollbar-width:thin;flex-shrink:0}
+#tools button{flex-shrink:0}
+#sheet.typeKit{container-type:size;overflow:hidden}
+#sheet.typeKit :is(#body,#mirror){padding-block:calc(50cqh - .6em)}
+#kitCursor{position:absolute;pointer-events:none;z-index:3}
+@keyframes kitBlink{from{opacity:1}to{opacity:.1}}
+#kitSuggestions{position:absolute;z-index:9;width:min(260px,100%);max-height:min(240px,65%);overflow:auto;padding:5px;background:var(--paper);border:1px solid var(--line);box-shadow:0 7px 24px #1232;border-radius:12px}
+#kitSuggestions button{width:100%;justify-content:space-between;padding:7px;white-space:normal}
+dialog:has(.kit,#fastRows){width:min(860px,96vw)}
+.kit{min-width:0;overflow-wrap:anywhere}
+.kitGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:6px 16px}
+.kitRow,.kitHub{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+.kitRow>input,.kitRow>select{flex:1;min-width:130px}
+.kitRow label{margin:0;padding:6px 9px;border-radius:9px;background:var(--rail)}
+.kit label{display:block;margin:9px 0}
+.kit input[type=checkbox]{width:16px;height:16px;vertical-align:middle;accent-color:var(--accent)}
+.kit details{border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:10px 14px}
+.kit summary{cursor:pointer;font-weight:600}
+.kitList{max-height:40vh;overflow:auto;overscroll-behavior:contain}
+.kitList label{border-bottom:1px solid var(--line);padding:6px}
+.kitList button,.kit details button{white-space:normal;text-align:left;overflow-wrap:anywhere}
+.kitHub{padding:14px;border-radius:12px;background:var(--rail)}
+.kitBranch{border-left:2px solid var(--accent);display:grid;grid-template-columns:minmax(75px,23%) 1fr auto;gap:6px;align-items:center;padding:6px 0 6px 12px;margin-left:12px;position:relative}
+.kitBranch:before{content:'';height:2px;background:var(--accent);width:8px;position:absolute;left:0;top:50%}
+.kitBranch button{min-width:0}
+#checkReport{white-space:pre-wrap;line-height:1.9}
+@media(max-width:680px){#panes.quad :is(#aux,.extraPane){padding:4px}#panes.quad #tools{padding:0}#panes.quad #title{font-size:16px}#panes.quad button{padding:4px;font-size:12px}.kitRow button{font-size:12px;padding:6px}}
+@media(prefers-reduced-motion:reduce){#kitCursor{animation:none!important}}
+
+.mapCanvas{overflow:auto;background:var(--rail);border-radius:15px;margin:12px 0}
+.mapCanvas>div{position:relative;margin:auto;color:var(--accent)}
+.mapCanvas .mapNode{position:absolute;width:148px;height:40px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--paper);border:1px solid var(--line);color:var(--ink)}
+.mapCanvas .mapNode:first-of-type,.mapCanvas .mapNode:hover{background:var(--accent);color:var(--paper)}

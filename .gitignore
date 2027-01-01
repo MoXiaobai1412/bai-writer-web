@@ -1,0 +1,12 @@
+data/
+.env*
+*.db*
+*.key
+*.jks
+*.zip
+*.apk
+*.log
+__pycache__/
+node_modules/
+test-*/
+bai-writer-recovery.*

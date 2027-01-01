@@ -1,0 +1,7 @@
+*
+!server/
+!server/**
+!skills/
+!skills/**
+!web/
+!web/**

@@ -1,0 +1,21 @@
+services:
+  writer:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?set DOMAIN}
+      HOST: 0.0.0.0
+    volumes:
+      - writer_data:/var/lib/bai-writer/data
+    restart: unless-stopped
+  proxy:
+    image: caddy:2-alpine
+    command: ["caddy","reverse-proxy","--from","https://${DOMAIN:?set DOMAIN}","--to","http://writer:8787"]
+    ports: ["80:80","443:443"]
+    volumes:
+      - caddy_data:/data
+    restart: unless-stopped
+volumes:
+  writer_data:
+  caddy_data:
