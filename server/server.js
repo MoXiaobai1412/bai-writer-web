@@ -119,16 +119,24 @@ function start(dir='data'){
   const x={id:b.id,book:b.book||'',type:b.type,title:b.title,text:b.text??'',meta:b.meta??{},deleted:!!b.deleted,rev:b.rev+1,updated:Date.now()}
   if(typeof x.type!=='string'||(!types.includes(x.type)&&!(Array.isArray(get(x.book)?.meta.libraries)&&get(x.book).meta.libraries.includes(x.type)))||typeof x.title!='string'||!x.title.trim()||x.title.length>300||typeof x.text!='string'||typeof x.book!='string'||typeof x.meta!='object'||Array.isArray(x.meta))return
   if(!['作品','偏好'].includes(x.type)&&get(x.book)?.type!=='作品')return
-  db.prepare('insert into versions(uid,id,doc) values (?,?,?)').run(uid,x.id,JSON.stringify(x))
+  const ctx=audit.context.getStore()
+  const chapter=x.type==='章节'
+  if(chapter)db.exec('SAVEPOINT words')
+  try{
+   if(chapter)origins.update(uid,x,get(x.id),b._seed?'unknown':ctx?.external||b._approvedApi?'api':b._ai||ctx?.generating?'ai':ctx?.importing?'unknown':'human')
+   db.prepare('insert into versions(uid,id,doc) values (?,?,?)').run(uid,x.id,JSON.stringify(x))
+   if(chapter)db.exec('RELEASE words')
+  }catch(e){if(chapter)db.exec('ROLLBACK TO words; RELEASE words');throw e}
   return x
  }
- if(!latest('sample'))for(const [id,type,title,text,meta] of require('./sample.json'))save({id,type,title,text,meta,rev:0,book:id==='sample'?'':'sample'})
+ if(!latest('sample'))for(const [id,type,title,text,meta] of require('./sample.json'))save({id,type,title,text,meta,rev:0,_seed:true,book:id==='sample'?'':'sample'})
  return {save,get,all}
  }
  db.exec('create table if not exists ref_books(uid text,id text primary key,title text,body text)')
  db.exec('CREATE TABLE IF NOT EXISTS ref_upload(uid TEXT,id TEXT,part INTEGER,total INTEGER,bytes BLOB,stamp INTEGER,PRIMARY KEY(uid,part))')
  const collaborate=require('./collab.cjs')(db,workspace,lowSpace)
  const audit=require('./audit.cjs')(db)
+ const origins=require('./word-origin.cjs')(db)
  const activity=require('./activity.cjs')(db)
  const server=http.createServer((req,res)=>audit.context.run({},async()=>{
   const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json;charset=utf-8'});res.end(JSON.stringify(data))}
@@ -176,6 +184,7 @@ function start(dir='data'){
    const native=account?.scope==='full'&&db.prepare('select 1 from native_sessions where digest=?').get(digest)
    const internal=account?.scope==='owner'||!!native
    const actor=internal?(native?(who.startsWith('Android')?'Android':'Windows'):identity?'网页':'本机管理员'):'密钥 '+(identity?.id||'').slice(0,8)
+   Object.assign(audit.context.getStore(),{external:!!account&&!internal,generating:p==='/api/jobs',importing:p==='/api/transfer'})
    const tracked=account&&!authRoute&&!guest?activity.track(account.uid,actor,!internal,res,p,m,b,audit.context.getStore()):null
    if(guest||m==='POST'&&p==='/api/collab'){
     const session=guest?null:db.prepare('select scope,uid from keys where digest=?').get(digest)
@@ -232,7 +241,9 @@ function start(dir='data'){
      return send(200,{id})
     }
     if(b.action==='delete'){
-     db.prepare('delete from ref_books where uid=? and id=?').run(uid,b.id)
+     const ids=b.ids||[b.id]
+     if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'))return denied()
+     db.prepare('delete from ref_books where uid=? and id in (select value from json_each(?))').run(uid,JSON.stringify(ids))
      return send(200,{ok:true})
     }
     if(b.action==='read'){
@@ -252,6 +263,104 @@ function start(dir='data'){
    if(p==='/api/audit'&&m==='POST')return memberAccess()?audit.manage({uid,b,get,save,send}):denied()
    const moderated=!memberAccess()&&audit.enabled(uid)
    if(moderated&&m!=='GET'&&!p.startsWith('/api/items/')&&!['/api/ai','/api/logout'].includes(p))return denied()
+   if(p==='/api/organize'&&m==='POST'){
+    if(!['owner','write','full'].includes(scope))return denied()
+    if(lowSpace())return send(507,{error:'存储空间不足'})
+    const stale=()=>send(409,{error:'列表已变化，请刷新后重试'})
+    if(!Array.isArray(b.versions)||!Array.isArray(b.names)||!b.names.length)return stale()
+    const allDocs=all(0),updates=[],versions=new Map(b.versions),names=new Set(b.names)
+    if(b.kind==='clips'){
+     for(const id of names){
+      const x=get(id)
+      if(x?.type!=='偏好'||!x.meta.inbox||x.deleted||x.rev!==versions.get(id))return stale()
+      updates.push({...x,deleted:true})
+     }
+    }else if(b.kind==='books'){
+     for(const id of names){
+      const root=get(id)
+      if(root?.type!=='作品'||!!root.deleted!==!!b.restore||root.rev!==versions.get(id))return stale()
+      const token=b.restore?root.meta.workBin:crypto.randomUUID()
+      if(!token)return stale()
+      const meta={...root.meta}
+      if(b.restore)delete meta.workBin;else meta.workBin=token
+      updates.push({...root,meta,deleted:!b.restore})
+      for(const x of allDocs.filter(x=>x.book===id&&(b.restore?x.deleted&&x.meta.binId===token:!x.deleted))){
+       const meta={...x.meta}
+       if(b.restore)delete meta.binId;else meta.binId=token
+       updates.push({...x,meta,deleted:!b.restore})
+      }
+     }
+    }else{
+     const root=get(b.book),volume=b.kind==='volumes'
+     if(root?.type!=='作品'||root.deleted||root.rev!==b.rev||(!volume&&b.kind!=='types'))return stale()
+     const meta={...root.meta},bins=[...(meta.trashedLibraries||[])]
+     for(const name of names){
+      if(b.restore){
+       const idx=bins.findIndex(x=>x.id===name&&x.volume)
+       if(idx<0)return stale()
+       const [bin]=bins.splice(idx,1)
+       meta.volumes=[...new Set([...(meta.volumes||[]),bin.type])]
+       for(const x of allDocs.filter(x=>x.book===root.id&&x.deleted&&x.meta.binId===bin.id)){
+        const m={...x.meta};delete m.binId
+        updates.push({...x,deleted:false,meta:m})
+       }
+       continue
+      }
+      if(!name||typeof name!=='string'||(!volume&&(![...types.slice(2,-1),...(meta.libraries||[])].includes(name)||['章节','作品','偏好'].includes(name))))return stale()
+      const rows=allDocs.filter(x=>x.book===root.id&&!x.deleted&&(volume?x.type==='章节'&&x.meta.volume===name:x.type===name))
+      if(rows.some(x=>versions.get(x.id)!==x.rev))return stale()
+      if(volume)meta.volumes=(meta.volumes||[]).filter(t=>t!==name)
+      const id=crypto.randomUUID()
+      bins.push({id,type:name,count:rows.length,volume})
+      for(const x of rows)updates.push({...x,deleted:true,meta:{...x.meta,binId:id}})
+     }
+     updates.push({...root,meta:{...meta,trashedLibraries:bins}})
+    }
+    db.exec('BEGIN IMMEDIATE')
+    try{
+     const items=updates.map(x=>save(x))
+     if(items.some(x=>!x))throw Error()
+     db.exec('COMMIT')
+     return send(200,{items})
+    }catch{db.exec('ROLLBACK');return stale()}
+   }
+   if(p==='/api/ref-batch'&&m==='POST'){
+    if(!['owner','write','full'].includes(scope))return denied()
+    if(lowSpace())return send(507,{error:'存储空间不足'})
+    const root=get(b.book),stale=()=>send(409,{error:'资料已变更，请同步后重新选择'})
+    if(root?.type!=='作品'||root.deleted||root.rev!==b.rev||!Array.isArray(b.versions))return stale()
+    const allowed=new Set([...types.slice(2,-1),...(root.meta.libraries||[])].filter(t=>!['章节','偏好','作品'].includes(t)))
+    const refs=all(0).filter(x=>x.book===root.id&&allowed.has(x.type)),versions=new Map(b.versions)
+    const bins=root.meta.trashedLibraries||[],updates=[]
+    let selected=refs.filter(x=>!x.deleted&&versions.has(x.id))
+    if(b.restore){
+     const bin=bins.find(t=>t.id===b.restore)
+     if(!bin)return stale()
+     for(const x of refs.filter(x=>x.deleted&&x.meta.binId===bin.id)){
+      const meta={...x.meta};delete meta.binId
+      updates.push({...x,meta,deleted:false})
+     }
+     updates.push({...root,meta:{...root.meta,trashedLibraries:bins.filter(t=>t.id!==bin.id)}})
+    }else{
+     if(selected.length!==versions.size||selected.some(x=>versions.get(x.id)!==x.rev))return stale()
+     if(b.group){
+      if(!allowed.has(b.group)||selected.some(x=>x.type!==b.group)||refs.some(x=>x.type===b.group&&!x.deleted&&!versions.has(x.id)))return stale()
+      const id=crypto.randomUUID()
+      updates.push({...root,meta:{...root.meta,trashedLibraries:[...bins,{id,type:b.group,count:selected.length}]}})
+      for(const x of selected)updates.push({...x,deleted:true,meta:{...x.meta,binId:id}})
+     }else{
+      if(!selected.length||(!b.trash&&!allowed.has(b.type)))return stale()
+      for(const x of selected)if(b.trash||x.type!==b.type)updates.push(b.trash?{...x,deleted:true}:{...x,type:b.type})
+     }
+    }
+    db.exec('BEGIN IMMEDIATE')
+    try{
+     const items=updates.map(x=>save(x))
+     if(items.some(x=>!x))throw Error()
+     db.exec('COMMIT')
+     return send(200,{items})
+    }catch{db.exec('ROLLBACK');return stale()}
+   }
    if(p==='/api/ref-move'&&m==='POST'){
     if(!['owner','write','full'].includes(scope))return denied()
     const x=get(b.id),root=x&&get(x.book)
@@ -448,7 +557,8 @@ function start(dir='data'){
     const calendar=new Map(days.map(x=>[x.date,x]))
     const from=Date.parse(days[0].date+'T00:00:00+08:00')
     const history=db.prepare('select doc from versions where uid=? and id=? order by seq desc')
-    for(const c of all(0)){
+    const corpus=all(0)
+    for(const c of corpus){
      if(c.type!=='章节'||c.meta.parent||c.meta.conflictOf||c.book!==book||c.updated<from)continue
      let later
      for(const row of history.iterate(uid,c.id)){
@@ -461,7 +571,7 @@ function start(dir='data'){
      }
      if(later)later.day.delta+=later.n
     }
-    return send(200,{days})
+    return send(200,{days,origins:origins.totals(uid,corpus.filter(c=>c.book===book&&c.type==='章节'&&!c.deleted&&!c.meta.parent&&!c.meta.conflictOf))})
    }
    if(p==='/api/items'&&m==='GET'){
     const items=all(Number(url.searchParams.get('since')||0))

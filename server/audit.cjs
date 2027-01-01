@@ -65,7 +65,7 @@ module.exports=db=>{
      if(row?.status!=='待审批')throw Error()
      if(b.action==='accept'){
       const x=JSON.parse(row.doc),old=get(x.id)
-      if(!same(x)||(old?.rev||0)!==x.rev||old&&(old.type!==x.type||old.book!==x.book)||!save(x))throw Error()
+      if(!same(x)||(old?.rev||0)!==x.rev||old&&(old.type!==x.type||old.book!==x.book)||!save({...x,_approvedApi:String(row.source).startsWith('API ·')}))throw Error()
      }
      db.prepare('update pending_changes set status=? where id=?').run(b.action==='accept'?'已通过':'已拒绝',id)
     }

@@ -88,6 +88,7 @@ const leftPositions=new Map()
 function draw(){
  if(!current)return
  if(!batchActive())clearPicks()
+ if(!refPicking())resetRefPicks()
  const previous=$('#tree'),positionKey=JSON.stringify([draftKey,book.id,category==='章节'])
  if(previous?.clientHeight)leftPositions.set(previous.dataset.pos,previous.scrollTop)
  $('#left').innerHTML=`<button class="cover" data-a="books">${customCover(book)?`<img class="miniJacket" src="${customCover(book)}" alt="">`:''}<b>${esc(book.title)}</b><small>${chapters().length} 章 · ${chapters().reduce((s,x)=>s+count(x.text),0)} 字</small></button>
@@ -128,6 +129,8 @@ function side(){
  ${authorTools()}`}</div>`
  icons()
 }
+let insertingAI=false
+function aiInsertion(fn){insertingAI=true;try{return fn()}finally{insertingAI=false}}
 function edit(e){
  if(!writable())return
  forgetContinuation()
@@ -136,7 +139,7 @@ function edit(e){
   applyParagraphIndent(['insertLineBreak','insertParagraph'].includes(e?.inputType))
  }
  recordEdit(e)
- current={...current,text:body.value,title:title.value}
+ current={...current,text:body.value,title:title.value,...(insertingAI?{_ai:true}:{})}
  dirty=true;stats();clearTimeout(timer)
  timer=setTimeout(()=>flush().catch(e=>toast(e.message)),1100)
  try{storage.setItem(draftKey,JSON.stringify(current))}catch{toast('本地缓存已满，请保持联网')}
@@ -259,7 +262,7 @@ function library(push=true){
  <div class="shelfHead"><div class="shelfTabs">${['全部作品','创作中','已完结'].map(t=>btn('shelfFilter',t,'',t)).join('')}</div><div class="grow"></div>
  <div class="finder">${icon('search')}<input type="search" id="findBook" placeholder="搜索书名、简介、章节"></div>
  <select id="sortBook" aria-label="排序">${options(['手动排序','最近更新','字数最多','章节最多','书名排序'])}</select>
- ${btn('editBook','新建作品','plus','','solid')}</div>
+ ${writable()?btn('organize','批量管理','list-checks','books'):''}${btn('editBook','新建作品','plus','','solid')}</div>
  <div class="bookTable"><div class="columns labels"><span>作品信息</span><span>最近编辑章节</span><span>章节</span><span>全书字数</span><span>更新时间</span><span>操作</span></div>
  <div id="catalog"></div></div></div>`
  bindChapterDrag(shelfPage,true);$('#findBook').oninput=renderShelf;$('#sortBook').onchange=renderShelf;renderShelf()
@@ -548,12 +551,12 @@ const shelfActions={
    if(['章节','笔记'].includes(mode)){
     if(!name)throw Error('请填写另存标题')
     const order=1+Math.max(0,...list().filter(y=>y.book===parent&&y.type==='章节').map(y=>Number(y.meta.order)||0))
-    x=await put({...make(mode,name,mode==='章节'?paragraphText(text):text,{order,volume:doc.meta.volume||''}),book:parent})
+    x=await put({...make(mode,name,mode==='章节'?paragraphText(text):text,{order,volume:doc.meta.volume||''}),book:parent,_ai:true})
    }else{
     if(mode==='摘要'){x=await put({...doc,meta:{...doc.meta,summary:text}})}else{
     const insertion=doc.type==='章节'?paragraphText(text,mode==='追加'||!start||doc.text[start-1]==='\n'):text
     const content=mode==='简介'?text:mode==='追加'?[doc.text,insertion].filter(Boolean).join('\n'):doc.text.slice(0,start)+insertion+doc.text.slice(end)
-    x=await put({...doc,text:content})}
+    x=await put({...doc,text:content,_ai:true})}
    }
    if(['替换','追加'].includes(mode)&&doc.id===current?.id&&doc.type==='章节'){
     body.value=x.text;recordEdit({inputType:'aiDraft'})
@@ -569,7 +572,7 @@ const shelfActions={
 }
 function download(name,text){
  if(window.BaiWriterFiles)return window.BaiWriterFiles.save(name,text)
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:name.endsWith('.html')?'text/html;charset=utf-8':'text/plain;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
 async function actions(a,id,el){
  if(['books','open','book','create','jump','settings','board','history','logout','numbers','showLibrary'].includes(a))finishProse()
@@ -709,8 +712,8 @@ async function actions(a,id,el){
   if(confirm('将“'+current.title+'”移至回收站？')){
    await put({...current,deleted:true});select(null)
   }break
- case 'trash':modal('回收站',[...data.values()].filter(x=>x.deleted).map(x=>btn('recover','恢复 · '+x.title,'rotate-ccw',x.id,'row')).join('')||'暂无已删除内容');break
- case 'recover':dialog.close();await flush();select(await put({...data.get(id),deleted:false}),true,false);break
+ case 'trash':modal('回收站',specialBin()+libraryBin()+[...data.values()].filter(x=>x.deleted&&!x.meta.binId).map(x=>btn('recover','恢复 · '+x.title,'rotate-ccw',x.id,'row')).join('')||'暂无已删除内容');break
+ case 'recover':if(data.get(id).meta.workBin)return organizeBatch('books',[id],true);dialog.close();await flush();select(await put({...data.get(id),deleted:false}),true,false);break
 
  case 'history':
   historyList=await api('items/'+current.id+'/history')
@@ -720,7 +723,7 @@ async function actions(a,id,el){
  case 'replace':modal('本文查找替换',field('from','查找',body.value.slice(body.selectionStart,body.selectionEnd))+field('to','替换为')+btn('sub','全部替换','replace','','primary'));break
  case 'sub':if($('#from').value&&writable()){body.value=body.value.split($('#from').value).join($('#to').value);edit();dialog.close()}break
  case 'indent':if(writable()&&current.type==='章节')edit({inputType:'manualIndent'});break
- case 'import':modal('导入与导出','<label>导入 TXT / Markdown 为新章节<input type="file" id="file" accept=".txt,.md"></label>'+btn('upload','导入','upload','','primary')+btn('txt','导出全书 TXT','download','','row')+btn('md','导出全书 Markdown','download','','row')+btn('json','导出工作区 JSON（含回收站）','download','','row')+btn('open','编辑作品简介','book',book.id,'row'));break
+ case 'import':modal('导入与导出','<label>导入 TXT / Markdown 为新章节<input type="file" id="file" accept=".txt,.md"></label>'+btn('upload','导入','upload','','primary')+btn('toolsHub','多选章节、资料与 HTML 导出','download','5','row')+btn('txt','导出全书 TXT','download','','row')+btn('md','导出全书 Markdown','download','','row')+btn('json','导出工作区 JSON（含回收站）','download','','row')+btn('open','编辑作品简介','book',book.id,'row'));break
  case 'upload':{
   const f=$('#file').files[0];if(!f)return
   const x=await put(make('章节',f.name.replace(/\.(txt|md)$/i,''),await f.text()))

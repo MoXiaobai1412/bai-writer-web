@@ -1,18 +1,74 @@
 function attachments(x){
  return (x.meta.pics||[]).map(imgTag).join('')+imgTag(x.meta.pic)+(/^data:audio\//.test(x.meta.recording)?`<audio controls src="${esc(x.meta.recording)}"></audio>`:'')
 }
+const readerThemes=[
+ ['宣纸 · 古典','#faf5e7','#342c20','#925337','serif'],
+ ['松林 · 护眼','#eaf3eb','#213b31','#22684d','sans-serif'],
+ ['深海 · 夜读','#151e2b','#d9e5f1','#8ccada','sans-serif'],
+ ['书页 · 黑白','#ffffff','#252525','#444444','serif']
+]
+let exportSpecial=new Map()
+function pubDoc(id){return exportSpecial.get(id)||data.get(id)}
 function exportPage(){
- return `<div class="extCard"><h2>出版与排版</h2><label>章节范围${chooseDoc('exportOne','',chapters()).replace('请选择','全部正文')}</label><label>排版预设<select id="pubStyle">${options(['原稿','起点 · 首行缩进','番茄 · 紧凑分段','七猫 · 段间留白'])}</select></label><p>只包含所选正文章节。平台预设为常用样式，可在投稿前复制或预览。</p><div class="flowLinks">${['TXT','Markdown','Word','EPUB','PDF','复制纯文本'].map(t=>btn('pubOut',t,t==='复制纯文本'?'copy':'download',t)).join('')}</div><pre id="pubSample"></pre></div>`
+ const groups=new Map()
+ for(const x of chapters()){
+  const v='章节 · '+(x.meta.volume||'未分卷')
+  if(!groups.has(v))groups.set(v,[])
+  groups.get(v).push(x)
+ }
+ const refs=docs().filter(isRef)
+ for(const t of refGroups()){
+  const rows=rankList(refs.filter(x=>x.type===t),refKey(t),x=>x.id)
+  if(rows.length)groups.set('资料 · '+t,rows)
+ }
+ exportSpecial=new Map(specialLibrary(book,docs()).map(x=>[x.key,{...x,id:x.key,book:book.id}]))
+ for(const row of exportSpecial.values()){
+  const group='特殊资料 · '+row.type
+  if(!groups.has(group))groups.set(group,[])
+  groups.get(group).push(row)
+ }
+ return `<div class="extCard pubGrid"><div><h2>选择导出内容</h2>
+ <div class="flowLinks">${['全部正文','全部资料','全选','清空'].map((n,i)=>btn('pubPick',n,'',i)).join('')}</div>
+ <div class="pubChecklist">${[...groups].map(([name,rows])=>'<details '+(groups.size===1?'open':'')+'><summary><input type="checkbox" aria-label="选择整组" class="pubGroup">'+esc(name)+' · '+rows.length+'</summary>'+rows.map(x=>'<label><input type="checkbox" name="pubDoc" value="'+esc(x.id)+'" '+(x.type==='章节'?'checked':'')+'>'+esc(x.title)+'</label>').join('')+'</details>').join('')}</div></div>
+ <div><h2 id="pubCount"></h2><label>正文排版<select id="pubStyle">${options(['原稿','起点 · 首行缩进','番茄 · 紧凑分段','七猫 · 段间留白'])}</select></label>
+ <label>HTML 阅读模板<select id="pubTheme">${options(readerThemes.map(t=>t[0]))}</select></label>
+ <pre id="pubSample"></pre><div class="flowLinks">${['HTML','TXT','Markdown','Word','EPUB','PDF','复制纯文本'].map(t=>btn('pubOut',t,t==='复制纯文本'?'copy':'download',t,t==='HTML'?'solid':'')).join('')}</div></div></div>`
 }
-function exportParts(){
- const mode=$('#pubStyle').selectedIndex,id=$('#exportOne').value
- return chapters().filter(x=>!id||id===x.id).map(x=>({title:x.title,text:mode?x.text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(s=>mode===1?'　　'+s:s).join(mode===3?'\n\n':'\n'):x.text}))
+function exportSelection(){
+ return [...document.querySelectorAll('[name=pubDoc]:checked')].map(el=>pubDoc(el.value)).filter(x=>x&&!x.deleted&&x.book===book.id)
 }
 function sampleExport(){
- const x=exportParts()[0]
- $('#pubSample').textContent=x?x.title+'\n\n'+x.text.slice(0,300):'暂无可导出章节'
+ const selection=exportSelection(),x=selection[0],n=selection.filter(isRef).length
+ $('#pubCount').textContent='已选 '+(selection.length-n)+' 章 · '+n+' 条资料'
+ for(const el of document.querySelectorAll('.pubGroup')){
+  const parent=el.closest('details'),all=parent.querySelectorAll('label input').length,num=parent.querySelectorAll('label input:checked').length
+  el.checked=all===num;el.indeterminate=num>0&&num<all
+ }
+ const [,bg,fg,accent,font]=readerThemes[$('#pubTheme').selectedIndex],sample=$('#pubSample')
+ Object.assign(sample.style,{background:bg,color:fg,fontFamily:font,borderLeft:'3px solid '+accent})
+ sample.textContent=x?x.title+'\n\n'+formatExport(x).text.slice(0,300):'请勾选章节或资料'
 }
-document.addEventListener('change',e=>{if(['pubStyle','exportOne'].includes(e.target.id))sampleExport()})
+deskActions.pubPick=id=>{
+ for(const el of document.querySelectorAll('[name=pubDoc]'))el.checked=[pubDoc(el.value)?.type==='章节',isRef(pubDoc(el.value)),true,false][+id]
+ sampleExport()
+}
+document.addEventListener('change',e=>{
+ if(!e.target.closest('.pubGrid'))return
+ if(e.target.matches('.pubGroup'))e.target.closest('details').querySelectorAll('label input').forEach(x=>x.checked=e.target.checked)
+ sampleExport()
+})
+function readerHtml(cs){
+ const [,bg,fg,accent,font]=readerThemes[$('#pubTheme').selectedIndex]
+ return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(book.title)}</title>
+ <style>body{background:${bg};color:${fg};font:19px/2 ${font};max-width:38em;margin:5vh auto;padding:0 5vw 10vh;overflow-wrap:anywhere}a{color:${accent};text-decoration:none}nav{padding:1em 0;border-block:1px solid currentColor}nav a{display:block}section{margin-top:4em}article{white-space:pre-wrap}h1,h2{line-height:1.45}small{opacity:.75}footer{display:flex;justify-content:space-between;margin-top:2em}@media print{section{break-before:page}footer{display:none}}</style>
+ <h1 id="top">${esc(book.title)}</h1><nav>${cs.map((c,i)=>'<a href="#p'+i+'">'+(i+1)+'　'+esc(c.title)+'</a>').join('')}</nav>
+ ${cs.map((c,i)=>'<section id="p'+i+'"><small>'+esc(c.type)+'</small><h2>'+esc(c.title)+'</h2><article>'+esc(c.text)+'</article><footer><a href="#top">返回目录</a>'+(i+1<cs.length?'<a href="#p'+(i+1)+'">下一篇 →</a>':'')+'</footer></section>').join('')}</html>`
+}
+function exportParts(){return exportSelection().map(formatExport)}
+function formatExport(x){
+ const mode=isRef(x)?0:$('#pubStyle').selectedIndex
+ return {type:x.type,title:x.title,text:mode?x.text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(s=>mode===1?'　　'+s:s).join(mode===3?'\n\n':'\n'):x.text}
+}
 function sendBytes(name,b){
  if(window.BaiWriterFiles)return BaiWriterFiles.saveBinary(name,to64(b))
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
@@ -43,10 +99,11 @@ function publication(format,cs){
 Object.assign(deskActions,{
  async pubOut(format){
  const cs=exportParts()
- if(!cs.length)throw Error('请先添加章节')
- const name=($('#exportOne').value?cs[0].title:book.title).replace(/[\\/:*?"<>|]/g,'_')
+ if(!cs.length)throw Error('请先勾选章节或资料')
+ const name=(cs.length===1?cs[0].title:book.title).replace(/[\\/:*?"<>|]/g,'_')
  const plain=cs.map(c=>(format==='Markdown'?'## ':'')+c.title+'\n\n'+c.text).join('\n\n')
  if(format==='复制纯文本'){await navigator.clipboard.writeText(plain);return toast('已复制')}
+ if(format==='HTML')return download(name+'.html',readerHtml(cs))
  if(format==='PDF'){
  $('#paperPrint')?.remove()
  const el=document.createElement('div');el.id='paperPrint';el.innerHTML=cs.map(c=>'<h1>'+esc(c.title)+'</h1>'+esc(c.text)).join('');document.body.append(el)

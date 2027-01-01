@@ -487,9 +487,9 @@ function plotView(){
  const names=[...new Set(rows.filter(x=>!x.kind).map(x=>x.line).filter(Boolean))]
  const match=rows.filter(r=>(!ch||!r.outline||!!r.chapter||r.stage==='前史')&&(plotKind!==0||!historyOnly||r.stage==='前史')&&(plotKind!==1||!faction||r.faction===faction)&&r.kind===plotKind&&applicable(r,ch)&&(!plotKind?!plotLine||r.line===plotLine:(!plotPerson||[r.person,r.other].includes(plotPerson))&&(showSecret||!r.secret)))
  const order=id=>cs.findIndex(c=>c.id===id)
- match.sort((a,b)=>plotKind?order(a.chapter)-order(b.chapter):realOrder?(a.real||'').localeCompare(b.real||''):a.order-b.order)
+ match.sort((a,b)=>plotKind?(book.meta.manualPlot?.includes(plotKind)?0:order(a.chapter)-order(b.chapter)):realOrder?(a.real||'').localeCompare(b.real||''):a.order-b.order)
  const label=id=>esc(data.get(id)?.title||'')
- pages.innerHTML=`<div class="pageWrap plotPage"><header><div><small>${esc(book.title)}</small><h1>${atlas?plotKinds[plotKind]:'剧情管理'}</h1></div><div class="grow"></div>${btn('write','返回正文','pen-line')}${btn('plotForm','新增','plus','','solid')}</header>
+ pages.innerHTML=`<div class="pageWrap plotPage"><header><div><small>${esc(book.title)}</small><h1>${atlas?plotKinds[plotKind]:'剧情管理'}</h1></div><div class="grow"></div>${btn('write','返回正文','pen-line')}${btn('specialBrowse','批量管理','list-checks')}${btn('plotForm','新增','plus','','solid')}</header>
  ${atlas?'':chronBar()}<div class="atlasLinks">${[0,1].filter(k=>k!==atlasKind).map(k=>btn('atlasOpen',k?'人物关系图':'可视化时间线',k?'network':'route',k)).join('')}${atlas?btn('plotHub','剧情管理','list'):''}</div><div class="plotNav">${plotKinds.map((t,i)=>btn('plotKind',t,['route','network','scan-search','user-round'][i],i,i===plotKind?'active':'')).join('')}</div>
  <div class="plotFilters"><label>截至章节${chooseDoc('plotChapter',plotAt,cs)}</label>
  ${!plotKind?`<label>世界线<select id="lineFilter"><option value="">全部世界线</option>${options(names,plotLine)}</select></label>`:`<label>关联人物${chooseDoc('plotWho',plotPerson,people)}</label>`}
@@ -498,7 +498,7 @@ function plotView(){
  ${atlas?atlasBody(match):plotKind===1?'<div id="graph"></div>':''}
  <div class="plotRows" ${atlas?'hidden':''}>${(atlas?[]:match).map(r=>{
  const late=r.kind===2&&r.status!=='已回收'&&r.end&&order(r.end)<(plotAt?order(plotAt):cs.length-1)
- return `<div class="plotCard"><div class="plotCaption"><small>${esc([r.stage,r.line,r.date,r.real?'写于 '+r.real:'',r.secret?'隐藏关系':'',late?'已超期':r.status].filter(Boolean).join(' · '))}</small>${btn('plotForm','编辑','pen-line',r.id)}</div>
+ return `<div class="plotCard" data-plot-id="${esc(r.id)}"><div class="plotCaption"><small>${esc([r.stage,r.line,r.date,r.real?'写于 '+r.real:'',r.secret?'隐藏关系':'',late?'已超期':r.status].filter(Boolean).join(' · '))}</small>${btn('plotForm','编辑','pen-line',r.id)}</div>
  <h3>${label(r.person)} ${r.kind===1?(r.both?'↔':'→')+label(r.other)+' · ':''}${esc(r.title)}</h3><p>${esc(r.text)}</p>${chronEvidence(r)}
  <div class="flowLinks">${[r.chapter,r.end,r.person,r.other,r.link].filter(id=>data.get(id)).map(id=>btn('switchDoc',(id===r.end?'预计回收 · ':'')+data.get(id).title,'link',id)).join('')}</div></div>`
  }).join('')||'<p>暂无记录，点右上角新增。人物可在资料库中建立。</p>'}</div></div>`
@@ -509,23 +509,7 @@ function plotView(){
  if($('#includeSecret'))$('#includeSecret').onchange=e=>{showSecret=e.target.checked;plotView()}
  if($('#onlyPast'))$('#onlyPast').onchange=e=>{historyOnly=e.target.checked;plotView()}
  if($('#byReal'))$('#byReal').onchange=e=>{realOrder=e.target.checked;plotView()}
- if(!atlas&&!plotKind&&!realOrder){
-  const cards=[...document.querySelectorAll('.plotCard')]
-  let from
-  cards.forEach((el,i)=>{
-   el.draggable=true
-   el.ondragstart=()=>from=i
-   el.ondragover=e=>e.preventDefault()
-   el.ondrop=e=>{
-    e.preventDefault()
-    if(from==null||from===i)return
-    const order=match.map(x=>x.order)
-    match.splice(i,0,match.splice(from,1)[0])
-    for(let j=1;j<order.length;j++)order[j]=Math.max(order[j],order[j-1]+1)
-    plotCommit(rows.map(x=>match.includes(x)?{...x,order:order[match.indexOf(x)]}:x)).catch(error)
-   }
-  })
- }
+ if(!atlas)bindManagedCards()
  if(plotKind===1&&match.length)drawRelations(match)
  if(atlas)rememberAtlas()
  icons()
@@ -670,7 +654,7 @@ Object.assign(deskActions,{
   if(!r.title||[1,3].includes(plotKind)&&!r.person||plotKind===1&&(!r.other||r.other===r.person))throw Error('请填写标题并检查人物选择')
   return plotCommit([...records().filter(x=>x.id!==id),r])
  },
- plotDel(id){if(confirm('删除这条剧情记录？'))return plotCommit(records().filter(x=>x.id!==id))}
+ plotDel(id){return manageOne('special','plot:'+id)}
 })
 
 let ambience,zenClock,zenEnd
@@ -887,7 +871,7 @@ function batchActive(){return batchBook===book?.id&&category==='章节'&&writabl
 function directoryRows(){return docs().filter(x=>x.type==='章节')}
 function clearPicks(){batchBook=lastPicked='';pickedChapters.clear()}
 function chapterHeader(){
- if(!batchActive())return `<header class="chapterHeader"><small>章节 · ${directoryRows().length}</small><div class="grow"></div>${writable()?btn('pickMode','多选')+btn('volumeNew','分卷','folder-plus')+btn('new','章','plus','章节'):''}</header>`
+ if(!batchActive())return `<header class="chapterHeader"><small>章节 · ${directoryRows().length}</small><div class="grow"></div>${writable()?btn('pickMode','多选')+btn('organize','卷管理','','volumes')+btn('volumeNew','分卷','folder-plus')+btn('new','章','plus','章节'):''}</header>`
  return `<div class="pickTools"><div><b id="pickCount"></b>${btn('pickAll','全选')}${btn('pickExit','取消')}</div>
  <div>${btn('pickMove','移动','folder-open')}${btn('pickTrash','删除','trash-2')}</div>
  ${directoryRows().some(x=>x.meta.conflictOf)?btn('pickConflicts','仅选冲突副本','git-branch'):''}</div>`
@@ -906,7 +890,7 @@ function updatePicks(){
  }
 }
 function bindPicks(tree){
- tree.onpointerdown=null
+ bindChapterDrag(tree)
  tree.onclick=e=>{
   const el=e.target.closest('.pickRow')
   if(!el)return
@@ -972,7 +956,7 @@ function renderContents(){
   groups.get(v).push(x)
  }
  for(const name of volumeNames(book))if(!groups.has(name))groups.set(name,[])
- tree.innerHTML=[...groups].map(([name,rows])=>`<div class="volGroup"><div class="volHead">
+ tree.innerHTML=rankList([...groups],'volumes:'+book.id,x=>x[0]).map(([name,rows])=>`<div class="volGroup"><div class="volHead">
  <button data-a="foldVolume" data-id="${esc(name)}" aria-expanded="${!closed.has(name)}">${icon('chevron-down')}<b title="${esc(name)}">${esc(name||'未分卷')}</b><small>${rows.length}</small></button>
  ${batchActive()&&rows.length?btn('pickVolume','选本卷','',name):''}${!batchActive()&&name?`<button data-a="renameVolume" data-id="${esc(name)}" aria-label="重命名分卷" title="重命名分卷">${icon('pen-line')}</button>`:''}<button data-a="volumeChapter" data-id="${esc(name)}" title="卷内新建章节" aria-label="卷内新建章节">${icon('plus')}</button></div>
  <div class="volBody" ${closed.has(name)?'hidden':''}>${rows.map(x=>chapterLine(x,row(x))).join('')||btn('volumeChapter','添加第一章','file-plus',name)}</div></div>`).join('')
@@ -1170,7 +1154,7 @@ Object.assign(deskActions,{
 let movingChapter=false,chapterDrag=null
 function movableChapter(x){return writable()&&!x.meta.parent&&!x.meta.conflictOf}
 function chapterLine(x,button){
- if(batchActive())return btn('pickRow',x.title,'',x.id,'pickRow')
+ if(batchActive())return '<div class="chapterLine" data-chapter="'+esc(x.id)+'">'+btn('pickRow',x.title,'',x.id,'pickRow')+'<button class="chapterGrip" title="拖动已选章节"><span></span></button></div>'
  if(!movableChapter(x))return button
  return `<div class="chapterLine" data-chapter="${esc(x.id)}">${button}<button class="chapterGrip" data-a="chooseMove" data-id="${esc(x.id)}" title="拖动排序或跨卷移动，点击选择位置" aria-label="移动章节 · ${esc(x.title)}"><span></span></button></div>`
 }
@@ -1216,7 +1200,7 @@ async function moveChapter(source,target){
   row?.scrollIntoView({block:'nearest'})
   row?.classList.add('justMoved')
   await cacheDocs()
-  toast(target.trash?'已将 '+sources.length+' 章移入回收站':(batch?sources.length+' 章':'')+'已移动至「'+(target.volume||'未分卷')+'」')
+  toast(target.trash?'已将 '+(sources?.length||1)+' 章移入回收站':(batch?sources.length+' 章':'')+'已移动至「'+(target.volume||'未分卷')+'」')
  }finally{
   main.inert=false;movingChapter=false
   buttons.forEach(x=>x.disabled=false)
@@ -1238,6 +1222,9 @@ function bindChapterDrag(tree,ranked=false){
   function aim(){
    clearTarget()
    const el=document.elementFromPoint(x,y)
+   if(el?.closest('#left [data-a=trash]')&&tree.id==='tree'){
+    target={trash:true};marked=el.closest('[data-a=trash]');marked.classList.add('dropInside');return
+   }
    if(!tree.contains(el))return
    if(ranked){
     const hit=el.closest(rankSelector)||el.closest('.volGroup')?.querySelector('[data-rank-type]')
@@ -1279,7 +1266,9 @@ function bindChapterDrag(tree,ranked=false){
    if(!ghost){
     if(Math.hypot(x-startX,y-startY)<6)return
     ghost=document.createElement('div')
-    ghost.className='chapterGhost';ghost.textContent=ranked?source.title:data.get(source).title
+    if(!ranked&&batchActive()&&!pickedChapters.has(source)){pickedChapters.add(source);updatePicks()}
+    ghost.className='chapterGhost';ghost.textContent=ranked?(refPicking()&&source.kind==='ref'?'移动所选资料':source.title):batchActive()?'移动 '+pickedChapters.size+' 章':data.get(source).title
+    if(tree.id==='tree')document.body.classList.add('treeDragging')
     document.body.append(ghost)
     line.classList.add('lifting')
     tree.setPointerCapture(pointer)
@@ -1299,13 +1288,14 @@ function bindChapterDrag(tree,ranked=false){
    window.removeEventListener('keydown',escape)
    window.removeEventListener('blur',cancel)
    if(!ghost)return
+   document.body.classList.remove('treeDragging')
    if(t?.type==='pointerup'){x=t.clientX;y=t.clientY;aim()}
    const dest=target
    cancelAnimationFrame(frame);clearTarget();ghost.remove();line.classList.remove('lifting')
    if(tree.hasPointerCapture(pointer))tree.releasePointerCapture(pointer)
    if(t?.type==='pointerup'){
-    if(ranked){window.addEventListener('click',stopRankClick,true);setTimeout(()=>window.removeEventListener('click',stopRankClick,true),80)}
-    if(dest)(ranked?moveRank(source,dest):moveChapter(source,dest)).catch(error)
+    if(ranked||batchActive()){window.addEventListener('click',stopRankClick,true);setTimeout(()=>window.removeEventListener('click',stopRankClick,true),80)}
+    if(dest)(ranked?dropLibrary(source,dest):moveChapter(batchActive()?'':source,dest)).catch(error)
    }
   }
   function cancel(){finish(null)}

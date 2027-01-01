@@ -5,11 +5,17 @@ function rankList(items,k,id=x=>x,manual=true){
  return items.sort((a,b)=>Number(!!isTop(k,id(b)))-Number(!!isTop(k,id(a)))||(manual?(index.get(id(a))??Infinity)-(index.get(id(b))??Infinity):0))
 }
 const referenceCall=(action,params={})=>api('reference','POST',{action,...params})
+let managedReferences=[]
 async function refShelf(){
- const items=await referenceCall('list')
+ const items=managedReferences=rankList(await referenceCall('list'),'references',x=>x.id)
  modal('参考书',`<div class="co"><p>仅上传有权使用的 TXT 或 Markdown 文件（UTF-8，单本最大 64 MiB）。参考书独立存放，不参与普通 AI 检索。请在 AI 写作中明确选择需要参考的片段。</p>
  <div class="refUpload"><input id="referenceFile" type="file" accept=".txt,.md,.markdown">${btn('uploadReference','导入参考书','upload','','coMain')}<small id="refProgress" role="status"></small></div>
- ${items.map(x=>'<div class="coCard"><small>参考书 · '+x.size+' 字符</small><div class="coTop"><b>'+esc(x.title)+'</b>'+btn('readReference','阅读','book-open',x.id)+btn('deleteReference','删除','trash-2',x.id)+'</div></div>').join('')}</div>`)
+ ${items.length?btn('organize','批量管理','list-checks','references'):''}
+ ${items.map(x=>'<div class="coCard" data-ref-book="'+esc(x.id)+'"><small>参考书 · '+x.size+' 字符</small><div class="coTop"><b>'+esc(x.title)+'</b>'+btn('readReference','阅读','book-open',x.id)+btn('deleteReference','删除','trash-2',x.id)+'</div></div>').join('')}</div>`)
+ const lines=[...dialog.querySelectorAll('[data-ref-book]')],index=new Map(managedRows('references').map(x=>[x.key,x]))
+ for(const line of lines)line.querySelector('.coTop').insertAdjacentHTML('beforeend','<button class="orgGrip" title="拖动排序">'+icon('grip-vertical')+'</button>')
+ sortableRows(lines,l=>index.get(l.dataset.refBook),()=>[],async list=>{await reorderManaged('references',list,0);await refShelf()},items=>removeManaged('references',items))
+ icons()
 }
 const guideFields=[
  ['genre','类型',['科幻','都市','奇幻','悬疑','历史','仙侠','言情']],
@@ -123,7 +129,11 @@ function stopRankClick(e){e.preventDefault();e.stopImmediatePropagation();window
 function rankGrip(name){
  return writable()?'<button class="chapterGrip rankGrip" title="拖动排序 · 点击更多操作" aria-label="移动或管理 '+esc(name)+'"><span></span></button>':''
 }
-const refGroups=()=>rankList([...new Set([...info.types.slice(2,-1),...libraries()])],'types:'+book.id)
+function refGroups(){
+ const hidden=new Set((book.meta.trashedLibraries||[]).filter(x=>!x.volume).map(x=>x.type))
+ for(const x of docs())hidden.delete(x.type)
+ return rankList([...new Set([...info.types.slice(2,-1),...libraries()])].filter(t=>!hidden.has(t)),'types:'+book.id)
+}
 const refKey=t=>'refs:'+book.id+':'+t
 const libraryFolds=new Map()
 function expandedRefs(){
@@ -131,14 +141,15 @@ function expandedRefs(){
  return libraryFolds.get(draftKey+':'+book.id)
 }
 function libraryHeader(){
- return '<header class="libBar"><small>资料库</small><div class="grow"></div>'+btn('foldAllRefs','收起','fold-vertical')+(writable()?btn('libraryAdd','新建','folder-plus'):'')+'</header><div class="libBar">'+btn('knowledgeMap','图谱与检查','network')+specialNav()+'</div>'
+ if(refPicking())return '<div class="pickTools"><div><b>已选 '+chosenRefs.size+'</b>'+btn('selectRefs','全选')+btn('endRefs','取消')+'</div><div>'+btn('moveRefs','换库','folder-input')+btn('trashRefs','移至回收站','trash-2')+'</div></div>'
+ return '<header class="libBar"><small>资料库</small><div class="grow"></div>'+btn('foldAllRefs','收起','fold-vertical')+(writable()?btn('beginRefs','多选')+btn('organize','库管理','','types')+btn('libraryAdd','新建','folder-plus'):'')+'</header><div class="libBar">'+btn('knowledgeMap','图谱与检查','network')+specialNav()+'</div>'
 }
 function renderLibrary(tree){
  const open=expandedRefs(),all=docs()
  tree.innerHTML=refGroups().map(t=>{
   const k=refKey(t),rows=rankList(all.filter(x=>x.type===t),k,x=>x.id)
-  return '<div class="volGroup"><div class="volHead rankGroup" data-rank-type="'+esc(t)+'"><button data-a="rankFold" data-id="'+esc(t)+'" aria-expanded="'+open.has(t)+'">'+icon('chevron-down')+icon(isTop('types:'+book.id,t)?'pin':open.has(t)?'folder-open':'folder')+'<b>'+esc(t)+'</b><small>'+rows.length+'</small></button>'+(writable()?btn('new','','plus',t):'')+rankGrip(t)+'</div>'+
-  (open.has(t)?'<div class="volBody">'+(rows.map(x=>'<div class="chapterLine" data-rank-ref="'+esc(x.id)+'">'+btn('open',x.title,isTop(k,x.id)?'pin':'file-text',x.id,x.id===current.id?'chosen':'')+rankGrip(x.title)+'</div>').join('')||'<small class="libEmpty">暂无资料 · 可拖入此处</small>')+'</div>':'')+'</div>'
+  return '<div class="volGroup"><div class="volHead rankGroup" data-rank-type="'+esc(t)+'"><button data-a="rankFold" data-id="'+esc(t)+'" aria-expanded="'+open.has(t)+'">'+icon('chevron-down')+icon(isTop('types:'+book.id,t)?'pin':open.has(t)?'folder-open':'folder')+'<b>'+esc(t)+'</b><small>'+rows.length+'</small></button>'+(refPicking()?btn('groupRefs','选库','',t):writable()?btn('new','','plus',t):'')+rankGrip(t)+'</div>'+
+  (open.has(t)?'<div class="volBody">'+(rows.map(x=>'<div class="chapterLine" data-rank-ref="'+esc(x.id)+'">'+(refPicking()?btn('toggleRef',x.title,chosenRefs.has(x.id)?'square-check':'square',x.id,chosenRefs.has(x.id)?'chosen':''):btn('open',x.title,isTop(k,x.id)?'pin':'file-text',x.id,x.id===current.id?'chosen':''))+rankGrip(x.title)+'</div>').join('')||'<small class="libEmpty">暂无资料 · 可拖入此处</small>')+'</div>':'')+'</div>'
  }).join('')
  bindChapterDrag(tree,true)
 }
@@ -233,6 +244,8 @@ function showRowMenu(row,x,y){
   add('继续写作','pen-line',call('book',id))
   add(expandedBooks.has(id)?'收起目录':'展开目录','list',call('unfold',id))
   if(write){
+   add('批量管理','list-checks',call('organize','books'))
+   add('移至回收站','trash-2',()=>manageOne('books',id))
    add('新建章节','file-plus',call('newInBook',id))
    add('书名、简介与封面','book-open',call('editBook',id))
    add('AI 写作','sparkles',call('composeBook',id))
@@ -242,6 +255,8 @@ function showRowMenu(row,x,y){
   label=t
   add(expandedRefs().has(t)?'收起分类':'展开分类','folder',call('rankFold',t))
   if(write){add('新建资料','file-plus',call('new',t));add('新建分类','folder-plus',call('libraryAdd'))}
+  if(write)add('批量管理资料库','list-checks',call('organize','types'))
+  if(write)add('移至回收站','trash-2',()=>{if(confirm('将「'+t+'」及库内全部资料移至回收站？'))return dropLibrary(ranked,{trash:true})})
   add('收起全部分类','fold-vertical',call('foldAllRefs'))
  }else if(row.matches('.volHead')){
   const button=row.querySelector('[data-a=foldVolume]'),name=button.dataset.id
@@ -250,6 +265,8 @@ function showRowMenu(row,x,y){
   if(write){
    add('卷内新建章节','file-plus',call('volumeChapter',name))
    if(name)add('重命名分卷','pencil',call('renameVolume',name))
+   add('管理分卷','list-checks',call('organize','volumes'))
+   if(name)add('移至回收站','trash-2',()=>manageOne('volumes',name))
    add('新建分卷','folder-plus',call('volumeNew'))
    if(!batchActive())add('多选章节','list-checks',call('pickMode'))
   }
@@ -266,6 +283,7 @@ function showRowMenu(row,x,y){
    if(isRef(doc)){
     add('挂载到右边页','panel-right-open',call('mountRef',id))
     if(write){
+     add('跨库多选','list-checks',call('beginRefs',id))
      add('管理副链接','link',call('links',id))
      add('移动到其他分类','folder-input',()=>{
       modal('移动资料','<p>'+esc(label)+'</p><select id="moveRefType">'+options(refGroups().filter(t=>t!==doc.type))+'</select>'+btn('rankTransfer','移动','check',id,'primary'))
@@ -361,4 +379,75 @@ async function referencePages(box,id,bar){
  }
  bar.dataset.source=id
  await show(0)
+}
+
+const chosenRefs=new Set()
+let refPickBook=''
+function refPicking(){return !!book&&refPickBook===book.id&&category!=='章节'}
+function resetRefPicks(){refPickBook='';chosenRefs.clear()}
+function libraryBin(){
+ return (book?.meta.trashedLibraries||[]).map(x=>btn(x.volume?'restoreVolume':'restoreLibrary',(x.volume?'恢复分卷 · ':'恢复资料库 · ')+''+x.type+'（'+x.count+'）','folder',x.id,'row')).join('')
+}
+function toggleRefs(only){
+ const ids=docs().filter(x=>isRef(x)&&(!only||x.type===only)).map(x=>x.id)
+ const drop=ids.every(id=>chosenRefs.has(id))
+ for(const id of ids)if(drop)chosenRefs.delete(id);else chosenRefs.add(id)
+ draw()
+}
+Object.assign(deskActions,{
+ beginRefs(id){resetRefPicks();refPickBook=book.id;if(id)chosenRefs.add(id);draw()},
+ endRefs(){resetRefPicks();draw()},
+ selectRefs(){toggleRefs()},
+ groupRefs(t){toggleRefs(t)},
+ toggleRef(id){if(chosenRefs.has(id))chosenRefs.delete(id);else chosenRefs.add(id);draw()},
+ moveRefs(){
+  if(!chosenRefs.size)throw Error('请先勾选资料')
+  modal('移动所选资料','<label>目标资料库<select id="refDestination">'+options(refGroups())+'</select></label>'+btn('commitRefs','移动','check','','primary'))
+ },
+ commitRefs(){return batchRefs({type:$('#refDestination').value})},
+ trashRefs(){return batchRefs({trash:true})},
+ restoreLibrary(restore){return batchRefs({restore})}
+})
+async function dropLibrary(src,dest){
+ if(src.kind==='book')return moveRank(src,dest)
+ if(src.kind==='type'&&dest.trash)return batchRefs({group:src.id})
+ if(src.kind==='ref'){
+  if(refPicking())chosenRefs.add(src.id)
+  if(dest.trash)return batchRefs({trash:true},refPicking()?chosenRefs:new Set([src.id]))
+  if(refPicking())return batchRefs({type:dest.dst.kind==='type'?dest.dst.id:dest.dst.doc.type,anchor:dest.dst.doc?.id,after:dest.after})
+ }
+ return moveRank(src,dest)
+}
+async function batchRefs(opts,ids=chosenRefs){
+ if(rankBusy||!writable()||!closeRef())return
+ rankBusy=true
+ const main=$('main'),was=main.inert;main.inert=true
+ try{
+  const root=book.id
+  finishProse();await savePane();await flush()
+  if(root!==book.id||pendingDocs.size)throw Error('请先完成同步')
+  const all=docs().filter(isRef)
+  const selected=opts.restore?[]:refGroups().flatMap(t=>rankList(all.filter(x=>x.type===t&&(opts.group?t===opts.group:ids.has(x.id))),refKey(t),x=>x.id))
+  if(!selected.length&&!opts.group&&!opts.restore)throw Error('请先选择资料')
+  const versions=selected.map(x=>[x.id,x.rev])
+  const {items}=await api('ref-batch','POST',{book:root,rev:book.rev,versions,...opts})
+  items.forEach(x=>data.set(x.id,x))
+  await cacheDocs()
+  if(book.id!==root)return
+  book=data.get(root);current=data.get(current.id)
+  if(opts.group||opts.restore||opts.type)expandedRefs().add(opts.type||category)
+  if(opts.type){
+   const k=refKey(opts.type),set=new Set(selected.map(x=>x.id))
+   const order=rankList(docs().filter(x=>x.type===opts.type&&!set.has(x.id)),k,x=>x.id).map(x=>x.id)
+   const idx=order.indexOf(opts.anchor)
+   order.splice(idx<0?order.length:idx+Number(opts.after||false),0,...set)
+   await setAppearance({ranks:{...prefs().ranks,[k]:{order,pinned:prefs().ranks?.[k]?.pinned||[]}}})
+  }
+  if(dialog.open)dialog.close()
+  resetRefPicks()
+  if(current.deleted){select(chapters()[0]||book);category='人物'}
+  else if(isRef(current))category=current.type
+  draw()
+  toast(opts.restore?'已恢复资料库':opts.type?'已移至「'+opts.type+'」':'已移至回收站，可随时恢复')
+ }finally{rankBusy=false;main.inert=was}
 }

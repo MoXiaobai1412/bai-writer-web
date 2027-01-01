@@ -180,7 +180,7 @@ async function saveAuthor(s,doc,row,edits){
  const close=dialog.querySelector('[data-a=close]')
  close.disabled=true;dialog.oncancel=e=>e.preventDefault()
  let saved
- try{saved=await put({...doc,text})}
+ try{saved=await put({...doc,text,_ai:true})}
  finally{close.disabled=false;dialog.oncancel=null}
  const last=edits.at(-1),end=text.length-(doc.text.length-last.end)
  body.value=saved.text
@@ -349,7 +349,7 @@ async function insertIdea(text,paragraph=false){
  if(current.id!==source||current.rev!==rev||!dialog.open)return
  if(paragraph)text=(at&&!body.value.slice(0,at).endsWith('\n')?'\n':'')+text.trim()+(at<body.value.length&&body.value[at]!=='\n'?'\n':'')
  dialog.close();body.focus();body.setSelectionRange(at,at);typingAt=0
- if(!document.execCommand?.('insertText',false,text))replaceText(text,at,at)
+ aiInsertion(()=>{if(!document.execCommand?.('insertText',false,text))replaceText(text,at,at)})
  typingAt=0
  if(paragraph)body.blur()
  const next=body.selectionEnd

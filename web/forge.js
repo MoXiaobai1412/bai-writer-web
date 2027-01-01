@@ -110,7 +110,7 @@ function quickBox(){
  }
  render();input.focus()
 }
-const kitDefaults={font:'宋体',limit:840,margin:12,tracking:0.5,space:0,caret:'#218764',weight:2,blink:'闪烁',complete:'开启',trigger:1,words:'',fade:'开启',bar:[],menu:[],writer:false}
+const kitDefaults={font:'宋体',fontWeight:'400',slant:'常规',limit:840,margin:12,tracking:0.5,space:0,caret:'#218764',weight:2,blink:'闪烁',complete:'开启',trigger:1,words:'',fade:'开启',bar:[],menu:[],writer:false}
 function kitPrefs(input=prefs().kit){
  const v={...kitDefaults}
  for(const [k,d] of Object.entries(v)){
@@ -128,6 +128,7 @@ function editorKit(source){
  const picks=(k,label)=>'<details><summary>'+label+' · 留空使用默认</summary><div class="kitRow">'+kitCommands.map(([id,t])=>'<label><input type="checkbox" name="kit_'+k+'" value="'+id+'" '+(p[k].includes(id)?'checked':'')+'> '+t+'</label>').join('')+'</div></details>'
  modal('编辑器与补全',`<div class="kit">
  <h3>版面 · 像素</h3><div class="kitGrid">${inputs('font','字体名称','text')}${inputs('limit','最大宽度')}${inputs('margin','左右页边距')}${inputs('tracking','字间距')}${inputs('space','段落附加行距')}${inputs('caret','光标颜色','color')}</div>
+ <div class="kitGrid"><label>常用字体<select id="fontPreset">${options(['自定义或导入','宋体','新宋体','楷体','仿宋','微软雅黑','黑体','等线','思源宋体','思源黑体','Noto Serif CJK SC','Noto Sans CJK SC','Microsoft YaHei','Georgia','serif','sans-serif','monospace'],p.font)}</select></label>${choices('fontWeight','正文字重',['300','400','500','600','700','800'])}${choices('slant','字形',['常规','斜体'])}</div><div id="fontDemo">月光穿过窗棂，照见信纸上的字。<br>Chapter 01 · 0123456789</div><small>预设使用设备已有字体，缺少时使用系统替代字体。可导入本地文件。</small>
  <label>导入本机字体 · 仅保存在此设备<input id="fontFile" type="file" accept=".ttf,.otf,.woff,.woff2"></label>
  <h3>打字机</h3><div class="kitGrid"><label><input type="checkbox" id="kit_writer" ${p.writer?'checked':''}> 当前行居中</label>${choices('fade','淡化其他段落',['开启','关闭'])}${inputs('weight','光标宽度')}${choices('blink','光标动画',['闪烁','呼吸','常亮'])}</div>
  <h3>资料补全</h3><div class="kitGrid">${choices('complete','输入时提示',['开启','关闭'])}${inputs('trigger','最少输入字符')}</div>
@@ -135,6 +136,16 @@ function editorKit(source){
  ${picks('bar','顶部工具栏')}${picks('menu','右键菜单')}
  <details><summary>主题文件</summary><input type="file" accept=".json" id="themeFile">${btn('exportKit','导出当前配置','download')}</details></div>
  ${btn('saveKit','保存设置','check','','primary')}`)
+ const previewFont=()=>{
+  const el=$('#fontDemo')
+  el.style.fontFamily=kitFamily($('#kit_font').value)
+  el.style.fontWeight=$('#kit_fontWeight').value
+  el.style.fontStyle=$('#kit_slant').value==='斜体'?'italic':'normal'
+  el.style.letterSpacing=Math.min(9,+$('#kit_tracking').value)+'px'
+ }
+ $('#fontPreset').onchange=e=>{if(e.target.selectedIndex)$('#kit_font').value=e.target.value;previewFont()}
+ for(const k of ['font','fontWeight','slant','tracking'])$('#kit_'+k).oninput=previewFont
+ previewFont()
  $('#themeFile').onchange=async e=>{
   try{
    const f=e.target.files[0];if(!f)return
@@ -152,12 +163,17 @@ async function useFont(name){
  const raw=await localBox(slot)
  if(raw){const font=await new FontFace(name,raw).load();document.fonts.add(font);loadedFont=name;align()}
 }
+function kitFamily(name){
+ return ['serif','sans-serif','monospace'].includes(name)?name:'"'+name.replaceAll('"','')+'",serif'
+}
 function applyKit(){
  dismissKit()
  const p=kitState=kitPrefs()
  useFont(p.font).catch(()=>{})
  for(const box of [mirror,body]){
-  box.style.fontFamily='"'+p.font.replace(/["\\]/g,'')+'",serif'
+  box.style.fontFamily=kitFamily(p.font)
+  box.style.fontWeight=p.fontWeight
+  box.style.fontStyle=p.slant==='斜体'?'italic':'normal'
   box.style.letterSpacing=p.tracking+'px'
   box.style.paddingInline='min('+p.margin+'px,15%)'
  }

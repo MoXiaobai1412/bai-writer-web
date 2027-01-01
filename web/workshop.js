@@ -267,7 +267,7 @@ async function runScene(action,index){
    const before=body.value.slice(0,at),after=body.value.slice(at)
    const text=(before&&!before.endsWith('\n')?'\n':'')+r.text+(after&&!after.startsWith('\n')?'\n':'')
    dialog.close();body.focus();body.setSelectionRange(at,at)
-   if(!document.execCommand?.('insertText',false,text))replaceText(text,at,at)
+   aiInsertion(()=>{if(!document.execCommand?.('insertText',false,text))replaceText(text,at,at)})
    await flush();toast('已添加到正文，可撤销或在历史版本中恢复')
    return
   }

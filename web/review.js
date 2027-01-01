@@ -332,7 +332,7 @@ function showComments(i=-1){
 async function writeNotes(items,i=-1,applied=false){
  if(!writable())throw Error('只读权限')
  current={...current,meta:{...current.meta,marks:items}}
- edit(applied?{inputType:'applyNote'}:undefined)
+ if(applied)aiInsertion(()=>edit({inputType:'applyNote'}));else edit()
  showComments(i)
  await flush()
 }

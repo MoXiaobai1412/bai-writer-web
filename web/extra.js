@@ -13,9 +13,20 @@ async function saveExtra(k,v){
 }
 function extraShow(){
  const tabs=extraPages.map(([n,i],j)=>btn('extraTab',n,i,j,j===extraIndex?'active':'')).join('')
- pages.innerHTML=`<div class="pageWrap extPage"><header><div><small>小白写作</small><h1>创作工具</h1></div><div class="grow"></div><b>${esc(book?.title||'所有作品')}</b></header><div class="extNav">${tabs}${['owner','full'].includes(info.scope)?btn('collabHub','协作与试读','users'):''}</div><div id="extBody"></div></div>`
+ pages.innerHTML=`<div class="pageWrap extPage"><header><div><small>小白写作</small><h1>创作工具</h1></div><div class="grow"></div><select id="toolBook" aria-label="切换作品">${rankList(books(),'books',x=>x.id).map(x=>'<option value="'+esc(x.id)+'" '+(x.id===book?.id?'selected':'')+'>'+esc(x.title)+'</option>').join('')}</select></header><div class="extNav">${tabs}${['owner','full'].includes(info.scope)?btn('collabHub','协作与试读','users'):''}</div><div id="extBody"></div></div>`
  $('#extBody').innerHTML=(!book&&extraIndex!==0)?'请先从书架打开作品。':[inbox,templatesPage,mapsPage,calendarPage,submitPage,exportPage,zenPage][extraIndex]()
+ bindManagedCards()
  icons()
+ $('#toolBook').onchange=async e=>{
+  const id=e.target.value
+  if(id===book?.id)return
+  try{
+   await flush()
+   gateBook(id);if(openGate)await openGate
+   const doc=list().find(x=>x.book===id&&x.type==='章节'&&!x.meta.parent&&!x.meta.conflictOf)||data.get(id)
+   select(doc,false);mapIndex=0;templateIndex=-1;extraShow()
+  }catch(err){error(err)}
+ }
  if(extraIndex===5&&book)sampleExport()
  if(extraIndex===2&&$('#mapArt'))mapListeners()
  if(extraIndex===3&&$('#monthKey'))$('#monthKey').onchange=e=>{if(e.target.value){monthKey=e.target.value;extraShow()}}
@@ -31,7 +42,7 @@ async function picture(id){
 const imgTag=s=>/^data:image\/(png|jpeg|webp);base64,/.test(s)?`<img src="${esc(s)}" alt="插图">`:''
 const clips=()=>list().filter(x=>x.type==='偏好'&&x.meta.inbox)
 function inbox(){
- return `<div class="extBar"><h2>随手记</h2>${btn('clipNew','记录灵感','plus','','solid')}</div><input id="clipQuery" placeholder="按标题、标签或内容筛选"><div class="extCards">${clips().reverse().map(x=>`<div class="extCard"><small>${esc(x.meta.tags)}</small><h3>${esc(x.title)}</h3>${imgTag(x.meta.pic)}<p>${esc(x.text)}</p>${/^data:audio\//.test(x.meta.recording)?`<audio controls src="${esc(x.meta.recording)}"></audio>`:''}<div class="flowLinks">${btn('clipNew','编辑','pen',x.id)+btn('fileClip','归入作品','folder-input',x.id)+btn('clipDelete','删除','trash',x.id)}</div></div>`).join('')||'<p>还没有灵感。文字、图片和录音可稍后整理进作品。</p>'}</div>`
+ return `<div class="extBar"><h2>随手记</h2>${btn('organize','批量管理','list-checks','clips')}${btn('clipNew','记录灵感','plus','','solid')}</div><input id="clipQuery" placeholder="按标题、标签或内容筛选"><div class="extCards">${rankList(clips().reverse(),'clips',x=>x.id).map(x=>`<div class="extCard" data-clip="${esc(x.id)}"><small>${esc(x.meta.tags)}</small><h3>${esc(x.title)}</h3>${imgTag(x.meta.pic)}<p>${esc(x.text)}</p>${/^data:audio\//.test(x.meta.recording)?`<audio controls src="${esc(x.meta.recording)}"></audio>`:''}<div class="flowLinks">${btn('clipNew','编辑','pen',x.id)+btn('fileClip','归入作品','folder-input',x.id)+btn('clipDelete','删除','trash',x.id)}</div></div>`).join('')||'<p>还没有灵感。文字、图片和录音可稍后整理进作品。</p>'}</div>`
 }
 let recording='',rec
 document.addEventListener('input',e=>{if(e.target.id==='clipQuery')for(const el of document.querySelectorAll('.extCards .extCard'))el.hidden=!el.textContent.includes(e.target.value)})
@@ -89,7 +100,7 @@ function templatesPage(){
   const key='builtin-'+i
   return `<section class="formStarter"><small>${icon(x.icon)}${x.type}</small><h3>${x.name}</h3><p>${x.fields.slice(0,3).map(f=>f.label).join(' · ')} 等 ${x.fields.length} 项</p><div>${btn('useForm','直接填写','plus',key)}${btn('templateEdit','复制编辑','copy',key)}</div></section>`
  }).join('')
- return `<div class="extBar"><h2>资料模板</h2>${btn('templateEdit','新建模板','plus','','solid')}</div>${extraList('forms').length?'<h3>我的模板</h3>':''}<div class="extCards">${extraList('forms').map((x,i)=>`<div class="extCard"><small>${esc(x.type)}</small><h3>${esc(x.name)}</h3><p>${esc(x.fields.map(f=>f.label).join(' · '))}</p><div class="flowLinks">${btn('useForm','填写资料','plus',i)+btn('templateEdit','编辑','pen',i)}</div></div>`).join('')}</div><h3>内置模板</h3><div class="presetGrid">${starters}</div>`
+ return `<div class="extBar"><h2>资料模板</h2>${btn('organize','管理模板','list-checks','forms')}${btn('templateEdit','新建模板','plus','','solid')}</div>${extraList('forms').length?'<h3>我的模板</h3>':''}<div class="extCards">${extraList('forms').map((x,i)=>`<div class="extCard" data-form-index="${i}"><small>${esc(x.type)}</small><h3>${esc(x.name)}</h3><p>${esc(x.fields.map(f=>f.label).join(' · '))}</p><div class="flowLinks">${btn('useForm','填写资料','plus',i)+btn('templateEdit','编辑','pen',i)}</div></div>`).join('')}</div><h3>内置模板</h3><div class="presetGrid">${starters}</div>`
 }
 function formLine(f={}){
  return `<div class="lineField"><input placeholder="字段名" value="${esc(f.label)}"><select>${options(kinds,f.kind)}</select><input placeholder="下拉选项用逗号分隔" value="${esc(f.values)}">${btn('lineDel','','x')}</div>`
@@ -159,7 +170,7 @@ function mapsPage(){
  if(!maps[mapIndex])mapIndex=0
  const m=maps[mapIndex],preset=mapPresets.find(x=>x.key===m?.preset)
  const gallery=m?`<details class="moreMaps"><summary>从模板添加地图</summary>${mapGallery(maps)}</details>`:mapGallery(maps)
- return `<div class="extBar"><h2>故事地图</h2>${btn('newMap','上传地图','image','','solid')}</div>${gallery}<div class="flowLinks">${maps.map((x,i)=>btn('pickMap',x.name,'map',i,i===mapIndex?'active':'')).join('')}</div>${m?`<div class="extBar mapScale"><small>点击放置地点，同名路线按顺序连线。</small>${btn('mapScale','缩小','minus','-1')}<span id="mapPercent">100%</span>${btn('mapScale','放大','plus','1')}</div><div class="mapWindow"><div id="mapArt">${preset?'<img alt="'+preset.name+'" src="'+presetImage(preset)+'">':imgTag(m.pic)}<svg viewBox="0 0 100 100" preserveAspectRatio="none">${[...new Set(m.points.map(p=>p.route).filter(Boolean))].map(route=>`<polyline points="${m.points.filter(p=>p.route===route).map(p=>Number(p.x)+','+Number(p.y)).join(' ')}" stroke="#d97725" fill="none" stroke-width=".65"/>`).join('')}</svg>${m.points.map((p,i)=>`<button data-a="editPin" data-id="${i}" style="left:${+p.x}%;top:${+p.y}%">${esc(p.name)}</button>`).join('')}</div></div>${m.points.map((p,i)=>`<div class="extCard"><b>${esc(p.name)}</b> · ${esc(p.route)}<div class="flowLinks">${btn('editPin','编辑','pen',i)}${p.links.filter(id=>data.get(id)).map(id=>btn('switchDoc',data.get(id).title,'link',id)).join('')}</div></div>`).join('')}${btn('delMap','删除地图','trash')}`:'<p>点击模板即可使用，也可以上传自己的底图。</p>'}`
+ return `<div class="extBar"><h2>故事地图</h2>${btn('organize','管理地图','list-checks','maps')}${btn('newMap','上传地图','image','','solid')}</div>${gallery}<div class="flowLinks">${maps.map((x,i)=>btn('pickMap',x.name,'map',i,i===mapIndex?'active':'')).join('')}</div>${m?`<div class="extBar mapScale">${btn('organize','管理标记','list-checks','points')}<small>点击放置地点，同名路线按顺序连线。</small>${btn('mapScale','缩小','minus','-1')}<span id="mapPercent">100%</span>${btn('mapScale','放大','plus','1')}</div><div class="mapWindow"><div id="mapArt">${preset?'<img alt="'+preset.name+'" src="'+presetImage(preset)+'">':imgTag(m.pic)}<svg viewBox="0 0 100 100" preserveAspectRatio="none">${[...new Set(m.points.map(p=>p.route).filter(Boolean))].map(route=>`<polyline points="${m.points.filter(p=>p.route===route).map(p=>Number(p.x)+','+Number(p.y)).join(' ')}" stroke="#d97725" fill="none" stroke-width=".65"/>`).join('')}</svg>${m.points.map((p,i)=>`<button data-a="editPin" data-id="${i}" style="left:${+p.x}%;top:${+p.y}%">${esc(p.name)}</button>`).join('')}</div></div>${m.points.map((p,i)=>`<div class="extCard"><b>${esc(p.name)}</b> · ${esc(p.route)}<div class="flowLinks">${btn('editPin','编辑','pen',i)}${p.links.filter(id=>data.get(id)).map(id=>btn('switchDoc',data.get(id).title,'link',id)).join('')}</div></div>`).join('')}${btn('delMap','删除地图','trash')}`:'<p>点击模板即可使用，也可以上传自己的底图。</p>'}`
 }
 function mapListeners(){
  const img=$('#mapArt')
@@ -202,12 +213,12 @@ Object.assign(deskActions,{
   const maps=[...extraList('atlases'),{pic,name:$('#atlasName').value||'地图',points:[]}]
   mapIndex=maps.length-1;await saveExtra('atlases',maps)
  },
- delMap(){if(confirm('删除此地图和标记？'))return saveExtra('atlases',extraList('atlases').filter((_,i)=>i!==mapIndex))},
+ delMap(){return manageOne('maps','map:'+mapIndex)},
  editPin(i){
   const p=extraList('atlases')[mapIndex].points[i]
   modal('地图标记',field('pinName','地点',p?.name)+field('pinRoute','路线名 · 相同名称自动连线',p?.route)+'<h3>关联章节、人物与势力</h3><div class="pinList">'+docs().map(x=>checkBox('loc'+x.id,esc(x.title),p?.links.includes(x.id))).join('')+'</div>'+btn('savePin','保存','check',i,'primary')+(p?btn('delPin','移除','trash',i):''))
  },
- delPin(i){const maps=structuredClone(extraList('atlases'));maps[mapIndex].points.splice(+i,1);return saveExtra('atlases',maps)},
+ delPin(i){return manageOne('points',String(i))},
  savePin(i){
   const maps=structuredClone(extraList('atlases')),points=maps[mapIndex].points
   points[i===''?points.length:+i]={...(points[i]||markAt),name:$('#pinName').value||'地点',route:$('#pinRoute').value,links:docs().filter(x=>document.getElementById('loc'+x.id).checked).map(x=>x.id)}

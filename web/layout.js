@@ -56,7 +56,7 @@ async function showStats(id){
  const out=$('#pageContent')
  if(!id){out.textContent='创建作品后即可查看统计。';return}
  out.textContent='正在汇总章节…'
- const {days}=await api('stats?book='+encodeURIComponent(id)+'&year=1')
+ const {days,origins}=await api('stats?book='+encodeURIComponent(id)+'&year=1')
  if(!out.isConnected||$('#scopeBook').value!==id)return
  const cs=list().filter(x=>x.book===id&&x.type==='章节'&&!x.meta.parent&&!x.meta.conflictOf)
  const sum=n=>days.slice(-n).reduce((v,d)=>v+d.delta,0)
@@ -68,6 +68,7 @@ async function showStats(id){
  <div class="weekly"><h3>近七天 · 连续正增长 ${streak<0?'365+':streak} 天</h3>
  ${days.slice(-7).map(d=>`<div class="day"><small>${d.date.slice(5)}</small><div><i style="width:${Math.round(100*Math.abs(d.delta)/top)}%" class="${d.delta<0?'loss':''}"></i></div><b>${d.delta}</b></div>`).join('')}</div>
  <div><h3>写作目标</h3>${field('daily','每日目标（全账号）',goal,'number')}${btn('saveDaily','保存目标','check','','primary')}<p>按北京时间统计已保存的章节净增字数。含粘贴、导入和 AI，删字会扣减，空白与回收站操作不计。</p></div></div>`
+ if(origins)out.innerHTML+='<div class="originPanel"><h3>全书字数来源</h3><div class="originCounts">'+Object.entries({human:'手写',ai:'AI',api:'API',unknown:'历史未分类'}).map(([k,name])=>'<div><small>'+name+'</small><b>'+origins[k].toLocaleString()+'</b></div>').join('')+'</div><small>按已同步的在稿正文估算。手写含粘贴、手动导入及协作者编辑，API 含外部密钥写入。大段重写按替换统计，空白和回收站不计。</small></div>'
  out.innerHTML+=extendedStats(id,cs,days)
  icons()
 }

@@ -311,7 +311,7 @@
   if(kind==='伏笔设计'){
    const at=pos<0?doc.text.length:pos+x.quote.length
    if(!confirm('插入'+doc.title+(pos<0?'末尾':'引文后')+'？\n'+x.text))return
-   dialog.close();insertProse('\n'+x.text,at,at);return
+   dialog.close();aiInsertion(()=>insertProse('\n'+x.text,at,at));return
   }
   dialog.close();body.focus();body.setSelectionRange(pos,pos+x.quote.length);body.scrollTop=body.scrollHeight*pos/Math.max(1,doc.text.length)
  }
@@ -342,7 +342,7 @@
  function accept(one){
   if(!ghostText||current.id!==ghostAt.id||body.selectionStart!==ghostAt.at)return clearGhost()
   const part=one?ghostText.match(/^[\s\S]*?[。！？…\n]/)?.[0]||ghostText:ghostText,rest=ghostText.slice(part.length)
-  clearGhost();replaceText(part);if(rest){ghostAt.at=body.selectionStart;ghostText=rest;present()}
+  clearGhost();aiInsertion(()=>replaceText(part));if(rest){ghostAt.at=body.selectionStart;ghostText=rest;present()}
  }
  actions.sentence=()=>accept(true);actions.accept=()=>accept(false);actions.dismiss=clearGhost
  ghost.onpointerdown=e=>e.preventDefault()

@@ -1989,3 +1989,5 @@ var Diff = (() => {
   }
   return __toCommonJS(index_exports);
 })();
+
+if(typeof module!=='undefined'&&module.exports)module.exports=Diff

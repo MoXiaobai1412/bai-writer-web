@@ -242,7 +242,7 @@ dialog:has(.chron){width:min(94vw,680px)}
 .pickTools svg{width:14px;height:14px}
 .pickTools [data-a=pickMove],.pickTools [data-a=pickTrash]{flex:1;background:var(--tint);color:var(--accent)}
 .pickTools [data-a=pickTrash],#workspaceDialog button[data-a=confirmTrash]{background:#a33935;color:white}
-#left:has(.pickTools)>:is(.cover,[data-a=import],[data-a=toolsHub],[data-a=trash]),#left:has(.pickTools) .volHead button:not([data-a=pickVolume],[data-a=foldVolume]){display:none}
+#left:has(.pickTools)>:is(.cover,[data-a=import],[data-a=toolsHub]),#left:has(.pickTools) .volHead button:not([data-a=pickVolume],[data-a=foldVolume],[data-a=rankFold],[data-a=groupRefs]){display:none}
 #tree .volBody button.pickRow{padding:9px 5px;gap:8px;user-select:none}
 .pickRow:before{content:"";display:grid;place-items:center;font-size:12px;flex:none;width:16px;height:16px;border:1px solid var(--muted);border-radius:5px}
 .pickRow[aria-pressed=true]{background:var(--tint);color:var(--accent)}

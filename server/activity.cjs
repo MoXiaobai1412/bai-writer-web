@@ -2,7 +2,7 @@
 const day=86400000,groups=['human','ai','api']
 const routes={
  account:'账号设置',transfer:'数据迁移',reference:'参考书',logout:'退出登录',code:'生成连接码',audit:'审批与审计',
- 'ref-move':'移动资料',rename:'全书重命名','volume-rename':'重命名分卷','chapter-move':'移动章节','chapter-trash':'删除章节',
+ 'ref-batch':'批量管理资料','ref-move':'移动资料',rename:'全书重命名','volume-rename':'重命名分卷','chapter-move':'移动章节','chapter-trash':'删除章节',
  'state-history':'人物状态回档',archive:'版本与备份',guide:'引导成书',jobs:'创作任务','library-chat':'设定 Agent',
  extract:'提取设定',scene:'模拟对话',ideas:'创作助手',model:'模型配置','model/preview':'模型测试',keys:'API 密钥',
  stats:'统计',items:'工作区',ai:'AI 写作',collab:'协作与试读','agent/status':'Skill 状态',logs:'操作日志'

@@ -146,3 +146,42 @@
 .logResult.logFailure{color:#b84938;background:#ffe8df}
 #activity #logMore:not([hidden]){display:flex;margin:auto}
 @media(max-width:620px){#logRows article{grid-template-columns:minmax(0,1fr) auto;gap:6px}#logRows time{grid-column:1/-1;display:flex;gap:10px;align-items:center;color:var(--muted)}#activity button{font-size:13px;padding:8px}#activity .activityTabs{gap:1px}}
+
+.treeDragging #left [data-a=trash]{outline:1px dashed #c76856;color:#be4936}
+.treeDragging #left [data-a=trash].dropInside{background:#a7382c;color:white}
+#tree .chapterLine :is([data-a=toggleRef],.pickRow){flex:1;min-width:0;overflow:hidden}
+#tree [data-a=toggleRef]{justify-content:flex-start}
+#tree .rankGroup [data-a=groupRefs]{white-space:nowrap;font-size:12px}
+#toolBook{max-width:min(46vw,320px);width:auto;min-width:90px}
+.pubGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.pubChecklist{margin-top:12px;max-height:52vh;overflow:auto}
+.pubChecklist details{border-top:1px solid var(--line)}
+.pubChecklist :is(summary,label){display:flex;align-items:center;gap:10px;padding:10px 5px;cursor:pointer;margin:0;overflow-wrap:anywhere}
+.pubChecklist summary{font-weight:bold}
+.pubChecklist summary:after{content:'＋';margin-left:auto}
+.pubChecklist details[open] summary:after{content:'−'}
+.pubChecklist label{padding-left:26px}
+.pubChecklist input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);flex:none}
+.pubChecklist label:hover{background:var(--tint)}
+#pubSample,#fontDemo{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;padding:16px;border-radius:10px;line-height:1.8;max-height:28vh;overflow:auto}
+#fontDemo{background:var(--rail);margin:12px 0}
+.originPanel{padding:18px;border:1px solid var(--line);border-radius:16px;margin:16px 0;background:var(--paper)}
+.originCounts{display:grid;gap:10px;grid-template-columns:repeat(4,1fr);margin-bottom:12px}
+.originCounts b{display:block;color:var(--accent);font-size:22px}
+@media(max-width:760px){.pubGrid{grid-template-columns:minmax(0,1fr)}.originCounts{grid-template-columns:1fr 1fr}.pubChecklist{max-height:34vh}}
+
+
+.organizer{display:grid;gap:10px}
+.orgRow,.orgMap{display:flex;align-items:center;gap:8px;min-width:0}
+.orgRow{border-bottom:1px solid var(--line);padding:5px 2px;min-height:42px}
+.orgRow input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--accent)}
+.orgRow>.row,.orgRow>span{flex:1;min-width:0;overflow-wrap:anywhere;text-align:left}
+.orgRow:has(:checked){background:var(--rail)}
+button.orgGrip{touch-action:none;cursor:grab;flex:none;color:var(--accent);padding:8px;user-select:none}
+.orgBefore{box-shadow:inset 0 3px var(--accent)!important}
+.orgAfter{box-shadow:inset 0 -3px var(--accent)!important}
+.orgMenu{position:fixed;z-index:9999;left:0;top:0;background:var(--rail);padding:6px;border-radius:12px;box-shadow:0 6px 24px #0003}
+.orgMenu button,#orgTrash{color:#ba4938}
+dialog:has(.organizer){width:min(740px,96vw)}
+#orgAll{margin-left:auto}
+
