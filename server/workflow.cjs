@@ -212,7 +212,8 @@ function context(lib,query,chat=false){
   continuity.delete(key)
   continuity.set(key,[c.title,['剧情','关系','','状态'][r.kind],labels.get(r.person)||'',labels.get(r.other)||'',clean(r.title,60),clean(r.text,160)])
  }
- return {前情记录:continuity.size?[...continuity.values()].slice(-24):undefined,书名:book.title,本书文风:clean(book.meta.writingStyle,1500)||undefined,简介:book.text.slice(0,2500),题材:book.meta.genre,资料:selected,资料索引:chat?index:undefined,
+ const memory=book.meta.studio?.memory||[]
+ return {作者记忆:memory.filter(r=>!r.chapter||byChapter.has(r.chapter)&&(r.level!=='短期'||byChapter.get(r.chapter).i>=chapters.length-3)).map(r=>r.text).join('\n').slice(0,5000),前情记录:continuity.size?[...continuity.values()].slice(-24):undefined,书名:book.title,本书文风:clean(book.meta.writingStyle,1500)||undefined,简介:book.text.slice(0,2500),题材:book.meta.genre,资料:selected,资料索引:chat?index:undefined,
   前情:chat?undefined:recent.map((x,i)=>({章名:x.title,摘要:clean(x.meta.summary,800),结尾:x.text.slice(i===recent.length-1?-2200:-400)}))}
 }
 const newDoc=(book,type,title,text,meta={})=>({book,id:randomUUID(),rev:0,type,title,text,meta})

@@ -125,7 +125,8 @@ function start(dir='data'){
  }
  db.exec('create table if not exists ref_books(uid text,id text primary key,title text,body text)')
  const collaborate=require('./collab.cjs')(db,workspace,lowSpace)
- const server=http.createServer(async(req,res)=>{
+ const audit=require('./audit.cjs')(db)
+ const server=http.createServer((req,res)=>audit.context.run({},async()=>{
   const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json;charset=utf-8'});res.end(JSON.stringify(data))}
   try{
    const url=new URL(req.url,'http://localhost'),p=url.pathname,m=req.method
@@ -164,6 +165,9 @@ function start(dir='data'){
    for await(const c of req){if((size+=c.length)>(authRoute?4096:guest?32000:8*1024*1024))return send(413,{error:'单条资源上限 8 MiB'});chunks.push(c)}
    const b=JSON.parse(Buffer.concat(chunks).toString()||'{}')
    if((m==='PUT'||p==='/api/register')&&lowSpace())return send(507,{error:'服务器空间不足，请联系管理员'})
+   const who=db.prepare('select name from keys where digest=?').get(digest)?.name||'本机'
+   const source=who.split(' · ')[0]
+   audit.context.getStore().source=(['/api/jobs','/api/library-chat','/api/ideas'].includes(p)?'AI · ':p==='/api/collab'?'协作 · '+(db.prepare('select name from users where uid=?').get(account?.uid||'')?.name||'')+' · ':'')+source
    if(guest||m==='POST'&&p==='/api/collab'){
     const session=guest?null:db.prepare('select scope,uid from keys where digest=?').get(digest)
     return collaborate({account:digest===owner?account:session,digest,b,guest,send})
@@ -194,14 +198,17 @@ function start(dir='data'){
     }
     return denied()
    }
-   if(p==='/api/account'&&m==='POST')return name&&['owner','full'].includes(scope)?await accounts.change(b,send,uid,digest):denied()
-   if(p==='/api/transfer'&&m==='POST')return ['owner','full'].includes(scope)?accounts.transfer(uid,digest,b,send):denied()
+   if(p==='/api/account'&&m==='POST')return name&&memberAccess()?await accounts.change(b,send,uid,digest):denied()
+   if(p==='/api/transfer'&&m==='POST')return memberAccess()?accounts.transfer(uid,digest,b,send):denied()
    if(p==='/api/logout'&&m==='POST'){
     db.prepare('delete from keys where digest=?').run(digest)
     return send(200,{ok:true})
    }
    if(p==='/api/code'&&m==='POST')return name&&scope==='owner'?send(200,{code:issue(uid,name)}):denied()
    const {get,all,save}=workspace(uid)
+   if(p==='/api/audit'&&m==='POST')return memberAccess()?audit.manage({uid,b,get,save,send}):denied()
+   const moderated=!memberAccess()&&audit.enabled(uid)
+   if(moderated&&m!=='GET'&&!p.startsWith('/api/items/')&&!['/api/ai','/api/logout'].includes(p))return denied()
    if(p==='/api/rename'&&m==='POST'){
     if(!['owner','write','full'].includes(scope))return denied()
     const root=get(b.book)
@@ -417,6 +424,11 @@ function start(dir='data'){
      if(b.rev!==(old?.rev||0))return send(409,{error:'版本冲突',current:old})
      if(old&&(old.type!==b.type||old.book!==(b.book||'')))return send(400,{error:'不能变更资源类别或所属作品'})
      if(scope==='write'&&b.type==='作品'&&!!b.meta?.autoStates!==!!old?.meta.autoStates)return denied()
+     if(moderated){
+      const root=get(b.type==='作品'?id:b.book)
+      if(!root||root.deleted||root.type!=='作品'||b.type==='偏好')return denied()
+      return send(202,audit.queue(uid,'API · '+source,{...b,id}))
+     }
      const x=saveWithStates({...b,id})
      return x?send(200,x):send(400,{error:'请检查标题、类别和所属作品'})
     }
@@ -437,7 +449,7 @@ function start(dir='data'){
    }
    send(404,{error:'资源不存在'})
   }catch(e){send(e instanceof SyntaxError||e instanceof TypeError?400:500,{error:'请求失败，请检查输入或服务端连接'})}
- })
+ }))
  server.on('close',()=>{schedule.close();clearInterval(archive.timer);db.close()})
  return server
 }

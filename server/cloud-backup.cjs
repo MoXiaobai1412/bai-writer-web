@@ -42,12 +42,12 @@ module.exports=function destinations(db,encrypt,decrypt){
   db.prepare('insert or replace into cloud_backups(uid,kind,location,credential,enabled) values(?,?,?,?,?)').run(uid,kind,location,sealed,+enabled)
   if(kind==='dav')db.prepare('delete from dav where uid=?').run(uid)
  }
- async function upload(row,name,body){
+ async function upload(row,name,body,method='PUT'){
   const {kind,uid,location}=row,signal=AbortSignal.timeout(45000)
   const raw=decrypt(uid,kind,row.credential)
   const cfg=kind==='dav'?null:JSON.parse(raw)
   const headers={'Content-Type':'application/json'}
-  const options={method:'PUT',headers,body}
+  const options={method,headers,body}
   let res
   if(kind==='dav'){
    headers.Authorization='Basic '+raw
@@ -57,7 +57,7 @@ module.exports=function destinations(db,encrypt,decrypt){
    const signed=await client.sign('https://'+cfg.account+'.r2.cloudflarestorage.com/'+location+'/'+name,options)
    res=await request(signed,{},signal)
   }else{
-   check(Buffer.byteLength(body)<=250000000,'超过 OneDrive 单次上传限制')
+   check(Buffer.byteLength(body||'')<=250000000,'超过 OneDrive 单次上传限制')
    const token=await microsoft('token',{client_id:cfg.clientId,grant_type:'refresh_token',refresh_token:cfg.refresh,scope},signal)
    check(token.access_token,'请重新授权 OneDrive')
    if(token.refresh_token){
@@ -69,8 +69,25 @@ module.exports=function destinations(db,encrypt,decrypt){
    check(folder.ok,statusError(folder.status))
    const {id}=await folder.json()
    check(id,'无法访问 OneDrive 应用文件夹')
-   res=await request(graph+'items/'+encodeURIComponent(id)+':/'+name+':/content',options,signal)
+   const path=graph+'items/'+encodeURIComponent(id)+':/'+name+':'
+   if(method==='GET'){
+    const meta=await request(path,{headers},signal)
+    check(meta.ok,'无法读取 OneDrive 备份')
+    const link=new URL((await meta.json())['@microsoft.graph.downloadUrl'])
+    check(link.protocol==='https:'&&/\.(sharepoint\.com|1drv\.com|onedrive\.com|live\.com)$/i.test(link.hostname),'无效下载地址')
+    res=await request(link.href,{},signal)
+   }else res=await request(path+(method==='PUT'?'/content':''),options,signal)
   }
+  if(method==='GET'){
+   check(res.ok,'无法下载备份 HTTP '+res.status)
+   const chunks=[];let size=0
+   for await(const chunk of res.body){
+    size+=chunk.length;check(size<=200*1024*1024,'云备份超过 200 MiB')
+    chunks.push(chunk)
+   }
+   return Buffer.concat(chunks).toString()
+  }
+  if(method==='DELETE'&&res.status===404)return
   await res.body?.cancel()
   check(res.ok,statusError(res.status))
  }
@@ -140,6 +157,12 @@ module.exports=function destinations(db,encrypt,decrypt){
    return {ok:true,targets:list(uid)}
   }finally{busy.delete(key)}
  }
- return {list,configure,sendAll}
+ async function access(uid,kind,date,method='GET'){
+  check(channels.includes(kind)&&/^\d{4}-\d\d-\d\d$/.test(date),'无效备份日期')
+  const row=get(uid,kind)
+  check(row,'请先配置此存储')
+  return upload(row,'xiaobai-'+uid+'-'+date+'.json',undefined,method)
+ }
+ return {list,configure,sendAll,access}
 }
 

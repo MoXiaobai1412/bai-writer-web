@@ -2,6 +2,8 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 module.exports=function(db,dir,encrypt,decrypt){
  db.exec('CREATE TABLE IF NOT EXISTS checkpoints(uid text,book text,label text,stamp INTEGER,seq INTEGER); CREATE TABLE IF NOT EXISTS dav(uid text primary key,url text,secret blob)')
  const cloud=require('./cloud-backup.cjs')(db,encrypt,decrypt)
+ db.exec('CREATE TABLE IF NOT EXISTS backup_index(uid TEXT,kind TEXT,day TEXT,verified INTEGER,PRIMARY KEY(uid,kind,day));CREATE TABLE IF NOT EXISTS backup_settings(uid TEXT PRIMARY KEY,sealed INTEGER,keep INTEGER)')
+ const prefs=uid=>db.prepare('select sealed,keep from backup_settings where uid=?').get(uid)||{sealed:0,keep:0}
  const root=path.join(dir,'backups')
  fs.mkdirSync(root,{recursive:true})
  const items=(uid,n=Number.MAX_SAFE_INTEGER)=>db.prepare('SELECT doc FROM versions WHERE seq IN (SELECT max(seq) FROM versions WHERE uid=? AND seq<=? GROUP BY id)').all(uid,n).map(r=>JSON.parse(r.doc))
@@ -13,11 +15,40 @@ module.exports=function(db,dir,encrypt,decrypt){
   if(!Array.isArray(items)||crypto.createHash('sha256').update(JSON.stringify(items)).digest('hex')!==digest)throw Error('校验失败')
   return items.length
  }
+ async function retrieve(uid,kind,date){
+  let copy=JSON.parse(await cloud.access(uid,kind,date))
+  if(copy.sealed)copy=JSON.parse(decrypt(uid,'cloud:'+date,Buffer.from(copy.sealed,'base64')))
+  if(copy.date!==date||!Array.isArray(copy.items)||!copy.items.every(x=>typeof x.id==='string'&&/^[\w-]{1,80}$/.test(x.id)&&typeof x.title==='string'&&typeof x.text==='string'&&x.meta&&typeof x.meta==='object')||crypto.createHash('sha256').update(JSON.stringify(copy.items)).digest('hex')!==copy.digest)throw Error('备份内容校验失败')
+  db.prepare('insert or replace into backup_index values(?,?,?,?)').run(uid,kind,date,Date.now())
+  return copy
+ }
+ async function deliver(uid,date,payload,retry=false){
+  const config=prefs(uid)
+  const body=config.sealed?JSON.stringify({sealed:Buffer.from(encrypt(uid,'cloud:'+date,payload)).toString('base64')}):payload
+  const results=await cloud.sendAll(uid,date,body,retry)
+  for(const {kind,error} of results)if(!error){
+   db.prepare('insert or replace into backup_index values(?,?,?,null)').run(uid,kind,date)
+   if(config.keep){
+    try{
+     await retrieve(uid,kind,date)
+     const older=db.prepare('select day from backup_index where uid=? and kind=? order by day desc limit -1 offset ?').all(uid,kind,config.keep)
+     for(const r of older){
+      await cloud.access(uid,kind,r.day,'DELETE')
+      db.prepare('delete from backup_index where uid=? and kind=? and day=?').run(uid,kind,r.day)
+     }
+    }catch{console.warn('云端校验或过期清理未完成')}
+   }
+  }
+  return results
+ }
  async function backup(uid,force=false){
   const date=day(),file=path.join(root,uid+'-'+date+'.json')
   if(!force&&fs.existsSync(file)){
    verify(file)
-   if(cloud.list(uid).some(x=>x.enabled&&x.lastError))await cloud.sendAll(uid,date,fs.readFileSync(file,'utf8'),true)
+   for(const row of db.prepare('select kind,day from backup_index where uid=? and (verified is null or verified<?) order by day desc limit 3').all(uid,Date.now()-604800000)){
+    try{await retrieve(uid,row.kind,row.day)}catch{console.warn('定期云备份校验未通过')}
+   }
+   if(cloud.list(uid).some(x=>x.enabled&&x.lastError))await deliver(uid,date,fs.readFileSync(file,'utf8'),true)
    return
   }
   const list=items(uid)
@@ -26,7 +57,7 @@ module.exports=function(db,dir,encrypt,decrypt){
   const total=verify(file+'.tmp')
   fs.renameSync(file+'.tmp',file)
   for(const f of fs.readdirSync(root).filter(f=>f.startsWith(uid+'-')&&f.endsWith('.json')).sort().slice(0,-30))fs.unlinkSync(path.join(root,f))
-  const results=await cloud.sendAll(uid,date,payload)
+  const results=await deliver(uid,date,payload)
   return {total,results,cloud:results.some(x=>!x.error)}
  }
  async function daily(){
@@ -37,6 +68,29 @@ module.exports=function(db,dir,encrypt,decrypt){
   const book=b.book
   const pick=x=>x.id===book||x.book===book
   if(get(book)?.type!=='作品')throw Error('请先选择作品')
+  if(b.action==='remoteList')return send(200,{...prefs(uid),files:db.prepare('select kind,day,verified from backup_index where uid=? order by day desc').all(uid)})
+  if(b.action==='remoteConfig'){
+   if(![0,7,30,90].includes(b.keep))throw Error('无效保留数量')
+   db.prepare('insert or replace into backup_settings values(?,?,?)').run(uid,+!!b.sealed,b.keep)
+   return send(200,{ok:true})
+  }
+  if(b.action==='remoteGet'||b.action==='remoteRestore'){
+   const copy=await retrieve(uid,b.kind,b.date)
+   if(b.action==='remoteGet')return send(200,{...copy,version:seq(uid)})
+   if(b.version!==seq(uid)||b.digest!==copy.digest)throw Error('备份或当前数据已变化，请重新预览')
+   const selected=copy.items.filter(x=>b.scope==='all'||b.scope==='book'&&pick(x)||b.scope==='chapter'&&x.book===book&&x.type==='章节'&&x.id===b.chapter)
+   if(!selected.length)throw Error('未找到可恢复的内容')
+   db.exec('BEGIN IMMEDIATE')
+   try{
+    mark(uid,book,'云端恢复前')
+    for(const x of selected.sort((a,b)=>Number(b.type==='作品')-Number(a.type==='作品'))){
+     const now=get(x.id)
+     if(now&&(now.type!==x.type||now.book!==x.book)||!save({...x,rev:now?.rev||0}))throw Error('资源冲突，恢复已回滚')
+    }
+    db.exec('COMMIT')
+   }catch(e){db.exec('ROLLBACK');throw e}
+   return send(200,{count:selected.length})
+  }
   if(b.action==='list'){
    const marks=db.prepare('select rowid id,* from checkpoints where uid=? and book=? order by rowid desc').all(uid,book)
    return send(200,{marks,targets:cloud.list(uid),msReady:!!process.env.WRITER_ONEDRIVE_CLIENT_ID,dav:cloud.list(uid).find(x=>x.kind==='dav'&&x.enabled)?.location,files:fs.readdirSync(root).filter(f=>f.startsWith(uid+'-')&&f.endsWith('.json')).sort().reverse().map(f=>f.slice(uid.length+1,-5))})

@@ -67,3 +67,5 @@ POST /api/ideas 使用 owner 或 full 权限。传 action 为 compose，book、s
 
 POST /api/ideas 使用 owner 或 full 权限。取名传 book、action 为 name、kind 为人名、组织名、地名、道具名、功法秘籍名或等级体系名之一，另可传 genre、request、count 和 exclude。返回 items 含 name、reason、levels。
 情节操作传 book、章节 source、rev、UTF-16 插入位置 at、事件字符串数组 events、request 和 pace。expand 返回 rows，locked 为 true 的作者节点不要改写。rewrite 重写一项，segment 只扩写一项，两者需传零起始 index。segment 另传 words、detail、written（已写入事件的下标数组）。prose 写整个事件流。生成接口不会自动写入，作者确认后按最新版本插入，再读新上文继续。
+
+若单条写入返回 HTTP 202，请告知作者到创作中心审批。此时变更尚未生效，不要重复提交或改用其他接口写入。参考书不在通用工作区内，不得尝试自动读取。

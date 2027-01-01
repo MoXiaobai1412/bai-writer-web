@@ -40,3 +40,20 @@
 #rankRows [draggable]{cursor:grab;border-bottom:1px solid var(--line);padding:6px}
 #rankRows button{padding:6px}
 #explicitRef{margin:12px 0}
+
+.labTabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+#lab .labTabs button{flex:auto;padding:8px;font-size:13px}
+#lab pre,#labResult{white-space:pre-wrap;overflow-wrap:anywhere}
+#lab pre,.labList{max-height:40vh;overflow:auto}
+#inlineDraft:empty{display:none}
+#inlineDraft{position:absolute;left:12px;right:15px;max-height:60%;overflow:auto;padding:8px 14px;color:var(--muted);font:17px/1.8 serif;background:var(--paper);border:1px dashed var(--line);border-radius:10px;z-index:8}
+#inlineDraft .coTop{display:flex;gap:4px;flex-wrap:wrap}
+#routeCanvas{position:relative;overflow:hidden;background:var(--rail);min-height:180px}
+#routeCanvas img{display:block;width:100%}
+#routeCanvas svg,#routeCanvas>div{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#routeCanvas :is(span,b){position:absolute;transform:translate(-50%,-50%);background:var(--paper);border-radius:5px;padding:2px 4px;font-size:12px}
+#routeCanvas b{color:#cb5941;font-size:18px}
+#routeCanvas polygon{fill:#639c9766;stroke:#428d83;stroke-width:.4}
+#routeCanvas polyline{fill:none;stroke:var(--accent);stroke-width:.45}
+#routeCanvas .travel{stroke:#cb5941}
+#lab svg circle{cursor:pointer}

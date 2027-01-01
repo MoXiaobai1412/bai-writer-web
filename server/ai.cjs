@@ -1,6 +1,7 @@
 const prompts=require('./prompts.json')
 function material(b,get){
  if(b.action==='连接测试')return {标题:'测试'}
+ if(b.action==='创作中心')return {选段:String(b.selection||'').slice(0,24000),要求:String(b.instruction||'').slice(0,6000)}
  const doc=get(b.id)
  if(!doc||doc.deleted)throw Error('文稿已删除或不存在')
  if(b.rev!=null&&b.rev!==doc.rev)throw Error('文稿已更新，请重新打开 AI 写作')
