@@ -142,7 +142,7 @@ function expandedRefs(){
 }
 function libraryHeader(){
  if(refPicking())return '<div class="pickTools"><div><b>已选 '+chosenRefs.size+'</b>'+btn('selectRefs','全选')+btn('endRefs','取消')+'</div><div>'+btn('moveRefs','换库','folder-input')+btn('trashRefs','移至回收站','trash-2')+'</div></div>'
- return '<header class="libBar"><small>资料库</small><div class="grow"></div>'+btn('foldAllRefs','收起','fold-vertical')+(writable()?btn('beginRefs','多选')+btn('organize','库管理','','types')+btn('libraryAdd','新建','folder-plus'):'')+'</header><div class="libBar">'+btn('knowledgeMap','图谱与检查','network')+specialNav()+'</div>'
+ return '<header class="libBar"><small>资料库</small><div class="grow"></div>'+btn('foldAllRefs','收起','fold-vertical')+(writable()?btn('libraryAdd','新建','folder-plus'):'')+'</header><div class="libBar">'+btn('knowledgeMap','图谱与检查','network')+specialNav()+'</div>'
 }
 function renderLibrary(tree){
  const open=expandedRefs(),all=docs()
@@ -255,7 +255,6 @@ function showRowMenu(row,x,y){
   label=t
   add(expandedRefs().has(t)?'收起分类':'展开分类','folder',call('rankFold',t))
   if(write){add('新建资料','file-plus',call('new',t));add('新建分类','folder-plus',call('libraryAdd'))}
-  if(write)add('批量管理资料库','list-checks',call('organize','types'))
   if(write)add('移至回收站','trash-2',()=>{if(confirm('将「'+t+'」及库内全部资料移至回收站？'))return dropLibrary(ranked,{trash:true})})
   add('收起全部分类','fold-vertical',call('foldAllRefs'))
  }else if(row.matches('.volHead')){
@@ -265,7 +264,6 @@ function showRowMenu(row,x,y){
   if(write){
    add('卷内新建章节','file-plus',call('volumeChapter',name))
    if(name)add('重命名分卷','pencil',call('renameVolume',name))
-   add('管理分卷','list-checks',call('organize','volumes'))
    if(name)add('移至回收站','trash-2',()=>manageOne('volumes',name))
    add('新建分卷','folder-plus',call('volumeNew'))
    if(!batchActive())add('多选章节','list-checks',call('pickMode'))

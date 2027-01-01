@@ -871,7 +871,7 @@ function batchActive(){return batchBook===book?.id&&category==='章节'&&writabl
 function directoryRows(){return docs().filter(x=>x.type==='章节')}
 function clearPicks(){batchBook=lastPicked='';pickedChapters.clear()}
 function chapterHeader(){
- if(!batchActive())return `<header class="chapterHeader"><small>章节 · ${directoryRows().length}</small><div class="grow"></div>${writable()?btn('pickMode','多选')+btn('organize','卷管理','','volumes')+btn('volumeNew','分卷','folder-plus')+btn('new','章','plus','章节'):''}</header>`
+ if(!batchActive())return `<header class="chapterHeader"><small>章节 · ${directoryRows().length}</small><div class="grow"></div>${writable()?btn('volumeNew','分卷','folder-plus')+btn('new','章','plus','章节'):''}</header>`
  return `<div class="pickTools"><div><b id="pickCount"></b>${btn('pickAll','全选')}${btn('pickExit','取消')}</div>
  <div>${btn('pickMove','移动','folder-open')}${btn('pickTrash','删除','trash-2')}</div>
  ${directoryRows().some(x=>x.meta.conflictOf)?btn('pickConflicts','仅选冲突副本','git-branch'):''}</div>`

@@ -85,7 +85,7 @@ Object.assign(deskActions,{
 
 
 // Shared batch manager. Only rearrange slots belonging to the same kind.
-const managerTitles={clips:'随手记',references:'参考书',books:'作品',volumes:'分卷',types:'资料库',special:'特殊资料',maps:'地图',forms:'我的模板',points:'地图标记'}
+const managerTitles={clips:'随手记',references:'参考书',books:'作品',special:'特殊资料',maps:'地图',forms:'我的模板',points:'地图标记'}
 function managedRows(kind){
  const item=(key,title=key)=>({key,title,kind:0})
  if(kind==='clips')return rankList(clips().reverse(),'clips',x=>x.id).map(x=>item(x.id,x.title))
@@ -189,10 +189,10 @@ async function removeManaged(kind,rows){
 }
 async function reorderManaged(kind,rows,sub){
  const order=rows.map(x=>x.key)
- if(['books','types','volumes','clips','references'].includes(kind)){
-  const k=['books','clips','references'].includes(kind)?kind:kind+':'+book.id
+ if(['books','clips','references'].includes(kind)){
+  const k=kind
   await setAppearance({ranks:{...prefs().ranks,[k]:{...prefs().ranks?.[k],order}}})
-  if(kind==='books'){$('#sortBook').selectedIndex=0;renderShelf()}else if(kind==='clips')extraShow();else if(kind!=='references')draw()
+  if(kind==='books'){$('#sortBook').selectedIndex=0;renderShelf()}else if(kind==='clips')extraShow();
  }else if(kind==='forms')await saveManaged({forms:order.map(i=>extraList('forms')[i])})
  else if(kind==='points'){
   const maps=structuredClone(extraList('atlases')),m=maps[mapIndex]
@@ -210,6 +210,7 @@ async function reorderManaged(kind,rows,sub){
 }
 deskActions.organize=kind=>organize(kind)
 function organize(kind,expanded=[],scroll=0){
+ if(!Object.hasOwn(managerTitles,kind))return
  const rows=managedRows(kind),special=kind==='special',write=writable(),snapshot=book,activeMap=mapIndex
  const row=x=>'<div class="orgRow" data-index="'+rows.indexOf(x)+'">'+(write?'<input type="checkbox" aria-label="选择 '+esc(x.title)+'">':'')+
   (special?btn('pickSpecial',x.title,specialIcons[x.kind],x.kind+':'+x.id,'row'):'<span>'+esc(x.title)+'</span>')+
