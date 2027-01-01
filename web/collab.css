@@ -209,3 +209,17 @@ dialog:has(.organizer){width:min(740px,96vw)}
 #workspaceDialog[open]:has(#readerFrame) .dialogContent{padding:0;overflow:hidden}
 #readerFrame{display:block;width:100%;height:min(74vh,900px);border:none}
 
+
+
+.pubGrid[hidden]{display:none!important}
+#plainSample{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto;line-height:1.9;background:var(--rail);border-radius:12px;padding:16px;margin:14px 0}
+.readerToolbar{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 0 12px}
+#readerEditor{align-items:start;scroll-margin-top:12px}
+#readerEditor .readerSettings{margin:0}
+.readerFields h3{font-size:15px;color:var(--accent);padding-top:14px;border-top:1px solid var(--line)}
+.readerFields h3:first-child{border:none;padding-top:0}
+#readerEditor #pubSample{max-height:52vh}
+#readerEditor .readerAside{position:sticky;top:10px}
+#readerEditor .readerAside small{line-height:1.7}
+@media(max-width:760px){#readerEditor .readerAside{position:static}.readerToolbar h2{font-size:17px}.readerToolbar{gap:6px}.readerToolbar button{font-size:13px;padding:9px}}
+
