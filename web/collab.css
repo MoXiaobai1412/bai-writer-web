@@ -57,3 +57,24 @@
 #routeCanvas polyline{fill:none;stroke:var(--accent);stroke-width:.45}
 #routeCanvas .travel{stroke:#cb5941}
 #lab svg circle{cursor:pointer}
+
+#tree{overflow-anchor:none;scroll-behavior:auto}
+#tree .rankGroup button.rankGrip,#catalog .rankGrip{display:flex;flex:none;align-items:center;justify-content:center;width:22px;height:36px;color:var(--muted);padding:0;cursor:grab;touch-action:none}
+#catalog .bookInfo{gap:7px}
+#catalog .front img{-webkit-user-drag:none}
+.novel .columns,.rankGroup{user-select:none;position:relative}
+.novel,.rankGroup{position:relative}
+.novel.lifting,.rankGroup.lifting{opacity:.48}
+.novel.dropBefore,.rankGroup.dropBefore{box-shadow:inset 0 3px var(--accent)}
+.novel.dropAfter,.rankGroup.dropAfter{box-shadow:inset 0 -3px var(--accent)}
+.novel.justMoved,.rankGroup.justMoved{animation:chapterPlaced 1.3s ease-out}
+#tree .rankGroup [aria-expanded=false] svg:not(:first-child){transform:none}
+#tree .rankGroup [aria-expanded=true] svg,#tree .rankGroup:hover .rankGrip,#catalog .rankGrip:hover{color:var(--accent)}
+#tree [data-rank-ref]{margin-left:12px;border-left:1px solid var(--line)}
+.libEmpty{display:block;padding:7px 12px 12px 26px;color:var(--muted)}
+#left .libBar{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+#left .libBar button{padding:6px;font-size:12px;gap:4px;width:auto;margin:0}
+#left .libBar svg{width:15px;height:15px}
+#left .libBar .specialEntry{flex:1}
+#tabPopup [data-op]:has(.lucide-trash-2){color:#c75443}
+@media(pointer:coarse){#tree .rankGroup button.rankGrip,#catalog .rankGrip{width:30px;height:42px}}

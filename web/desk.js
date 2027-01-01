@@ -65,6 +65,7 @@ body.addEventListener('input',()=>{
 const trails=new Map()
 let replaying=false,typingAt=0,needsCleanup=false
 function finishProse(){
+ forgetContinuation()
  if(!needsCleanup||current?.type!=='章节'||!writable()||storage.cleanExit==='off')return
  needsCleanup=false
  const source=body.value
@@ -311,3 +312,71 @@ function openTabMenu(el,x,y){
  window.addEventListener('resize',dismissTabMenu)
  bar.addEventListener('scroll',dismissTabMenu,true)
 })()
+
+// Keep the untyped next line out of saved revisions, exports and AI input.
+let continuation=null
+function forgetContinuation(){
+ if(!continuation)return
+ const {id,tail}=continuation
+ continuation=null
+ if(current?.id!==id||!body.value.endsWith(tail))return
+ if(body.value!==current.text+tail){
+  // Editing an earlier paragraph should not commit the unused line.
+  if(body.selectionEnd<=body.value.length-tail.length)body.setRangeText('',body.value.length-tail.length,body.value.length,'preserve')
+  return
+ }
+ const start=body.selectionStart,end=body.selectionEnd
+ body.value=current.text
+ body.setSelectionRange(start,end)
+ highlight()
+}
+function formatChapterOnOpen(){
+ const source=body.value,clean=storage.cleanExit!=='off'
+ if(!source||!clean&&!autoIndent())return
+ // Only alter line boundaries. Keep spacing inside dialogue and foreign names.
+ const rows=[],spans=[]
+ let length=0
+ for(const match of source.matchAll(/[^\n\r\u2028\u2029]*(?:\r\n|[\n\r\u2028\u2029]|$)/g)){
+  const raw=match[0].replace(/[\r\n\u2028\u2029]+$/,'')
+  const lead=raw.match(/^[\s\u200b\u2060]*/u)[0].length
+  if(clean&&lead===raw.length)continue
+  if(!match[0])break
+  const prefix=autoIndent()&&lead<raw.length?'　　':raw.slice(0,lead)
+  const line=prefix+(clean?raw.slice(lead).replace(/[\s\u200b\u2060]+$/u,''):raw.slice(lead))
+  spans.push({from:match.index+lead,to:length+prefix.length,size:line.length-prefix.length})
+  rows.push(line)
+  length+=line.length+1
+ }
+ const text=rows.join('\n')
+ if(text===source)return
+ const map=offset=>{
+  for(const {from,to,size} of spans)if(offset<=from+size)return to+Math.max(0,offset-from)
+  return text.length
+ }
+ if(marks().length){
+  const updated=marks().map(m=>{
+   const start=markPosition(m,source)
+   if(start<0||m.detached)return m
+   const pos=map(start)
+   return {...m,pos,...(m.quote?{quote:text.slice(pos,map(start+m.quote.length))}:{})}
+  })
+  current={...current,meta:{...current.meta,marks:updated}}
+ }
+ body.value=text
+ edit({inputType:'applyNote'})
+ needsCleanup=false
+}
+function startAtEnd(){
+ const text=body.value
+ if(writable()&&/[。！？：；…!?;:.”’」』】）》〉〕〗"'）)\]]$/u.test(text)){
+  const tail=autoIndent()?'\n　　':'\n'
+  continuation={id:current.id,tail}
+  body.value=text+tail
+  highlight()
+ }
+ if(!dialog.open&&!$('#gate')&&matchMedia('(pointer:fine)').matches&&pages.hidden&&shelfPage.hidden)body.focus({preventScroll:true})
+ const end=body.value.length
+ body.setSelectionRange(end,end)
+ body.scrollTop=body.scrollHeight
+ mirror.scrollTop=body.scrollTop
+}

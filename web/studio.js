@@ -282,7 +282,7 @@ const studio={
   if(!name||name.length>24||[...info.types,...libraries()].includes(name))throw Error('请输入 1–24 字且未使用的分类名')
   book=await put({...book,meta:{...book.meta,libraries:[...libraries(),name]}})
   if(current.id===book.id)current=book
-  category=name;dialog.close();draw()
+  category=name;expandedRefs().add(name);dialog.close();draw();$('#tree').scrollTop=$('#tree').scrollHeight
  },
  toggleMount,
  async mountRef(id){

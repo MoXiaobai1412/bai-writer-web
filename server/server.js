@@ -209,6 +209,15 @@ function start(dir='data'){
    if(p==='/api/audit'&&m==='POST')return memberAccess()?audit.manage({uid,b,get,save,send}):denied()
    const moderated=!memberAccess()&&audit.enabled(uid)
    if(moderated&&m!=='GET'&&!p.startsWith('/api/items/')&&!['/api/ai','/api/logout'].includes(p))return denied()
+   if(p==='/api/ref-move'&&m==='POST'){
+    if(!['owner','write','full'].includes(scope))return denied()
+    const x=get(b.id),root=x&&get(x.book)
+    const allowed=t=>typeof t==='string'&&!['章节','偏好','作品'].includes(t)&&(types.includes(t)||Array.isArray(root?.meta.libraries)&&root.meta.libraries.includes(t))
+    if(!x||x.deleted||root?.type!=='作品'||root.deleted||!allowed(x.type)||!allowed(b.type))return denied()
+    if(x.rev!==b.rev)return send(409,{error:'资料已更新，请同步后重试'})
+    if(lowSpace())return send(507,{error:'存储空间不足'})
+    return send(200,save({...x,type:b.type}))
+   }
    if(p==='/api/rename'&&m==='POST'){
     if(!['owner','write','full'].includes(scope))return denied()
     const root=get(b.book)

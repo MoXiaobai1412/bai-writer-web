@@ -4,56 +4,6 @@ function rankList(items,k,id=x=>x,manual=true){
  const index=new Map(order.map((x,i)=>[x,i]))
  return items.sort((a,b)=>Number(!!isTop(k,id(b)))-Number(!!isTop(k,id(a)))||(manual?(index.get(id(a))??Infinity)-(index.get(id(b))??Infinity):0))
 }
-async function saveRank(k,order,pinned){
- await setAppearance({ranks:{...prefs().ranks,[k]:{order,pinned}}})
- if(k==='books'){if($('#sortBook'))$('#sortBook').selectedIndex=0;renderShelf()}
- else draw()
-}
-let movingBook
-document.addEventListener('dragstart',e=>{movingBook=e.target.closest('[data-rank]')?.dataset.rank})
-document.addEventListener('dragend',()=>movingBook=null)
-document.addEventListener('dragover',e=>{if(movingBook&&e.target.closest('[data-rank]'))e.preventDefault()})
-document.addEventListener('drop',e=>{
- const dst=e.target.closest('[data-rank]')?.dataset.rank,src=movingBook
- if(!src||!dst||src===dst)return
- e.preventDefault()
- if(!!isTop('books',src)!==!!isTop('books',dst))return toast('请先在排序置顶中调整置顶状态')
- const order=[...document.querySelectorAll('#catalog [data-rank]')].map(el=>el.dataset.rank)
- const i=order.indexOf(dst)
- order.splice(order.indexOf(src),1);order.splice(i,0,src)
- for(const x of books())if(!order.includes(x.id))order.push(x.id)
- saveRank('books',order,prefs().ranks?.books?.pinned||[]).catch(error)
-})
-function orderHub(kind){
- const k=kind==='books'?'books':kind==='types'?'types:'+book.id:'refs:'+book.id+':'+category
- const list=kind==='books'?books():kind==='types'?[...new Set([...info.types.slice(2,-1),...libraries()])].map(t=>({id:t,title:t})):docs().filter(x=>x.type===category)
- const items=rankList(list,k,x=>x.id),pins=new Set(prefs().ranks?.[k]?.pinned)
- modal('排序与置顶','<p>拖动同组条目调整顺序，或用箭头移动。置顶组始终靠前。</p><div id="rankRows" class="co"></div>'+btn('applyRank','保存顺序','check','','primary'))
- const root=$('#rankRows')
- let from
- function move(i,j){
-  if(!items[j]||pins.has(items[i].id)!==pins.has(items[j].id))return
-  items.splice(j,0,...items.splice(i,1));render()
- }
- function render(){
-  items.sort((a,b)=>Number(pins.has(b.id))-Number(pins.has(a.id)))
-  root.innerHTML=items.map((x,i)=>`<div draggable="true" data-i="${i}" class="coTop"><b>⠿　${esc(x.title)}</b><button data-op="pin" class="${pins.has(x.id)?'coSelected':''}">${pins.has(x.id)?'取消置顶':'置顶'}</button><button data-op="up" aria-label="上移">↑</button><button data-op="down" aria-label="下移">↓</button></div>`).join('')
- }
- const idx=e=>Number(e.target.closest('[data-i]')?.dataset.i)
- root.ondragstart=e=>from=idx(e);root.ondragover=e=>e.preventDefault()
- root.ondrop=e=>{e.preventDefault();if(items[from])move(from,idx(e))}
- root.onclick=e=>{
-  const op=e.target.dataset.op,i=idx(e)
-  if(!op)return
-  if(op==='pin'){const id=items[i].id;pins.has(id)?pins.delete(id):pins.add(id);render()}
-  else move(i,i+(op==='up'?-1:1))
- }
- render()
- dialog.querySelector('[data-a=applyRank]').onclick=async e=>{
-  e.stopPropagation()
-  try{await saveRank(k,items.map(x=>x.id),[...pins]);dialog.close()}catch(err){error(err)}
- }
-}
 const referenceCall=(action,params={})=>api('reference','POST',{action,...params})
 async function refShelf(){
  const items=await referenceCall('list')
@@ -111,7 +61,7 @@ async function guideAction(action,id,el){
  }finally{el.disabled=false;if(el.isConnected)el.textContent='重试'}
 }
 Object.assign(deskActions,{
- orderHub,refShelf,guideBook,backOptions:optionPage,
+ refShelf,guideBook,backOptions:optionPage,
  seedGuide(id,el){$('#g_'+id).value=el.textContent},
  guideOptions:(id,el)=>guideAction('options',id,el),
  guideCards:(id,el)=>guideAction('cards',id,el),
@@ -150,3 +100,231 @@ Object.assign(deskActions,{
  },
  clearReference(){delete writing.explicitRef;$('#explicitRef').innerHTML=btn('pickReference','本次引用参考书片段','library')}
 })
+
+// The shelf, category headers and reference rows use the directory pointer driver.
+const rankSelector='.novel[data-rank],[data-rank-type],[data-rank-ref]'
+function stopRankClick(e){e.preventDefault();e.stopImmediatePropagation();window.removeEventListener('click',stopRankClick,true)}
+function rankGrip(name){
+ return writable()?'<button class="chapterGrip rankGrip" title="拖动排序 · 点击更多操作" aria-label="移动或管理 '+esc(name)+'"><span></span></button>':''
+}
+const refGroups=()=>rankList([...new Set([...info.types.slice(2,-1),...libraries()])],'types:'+book.id)
+const refKey=t=>'refs:'+book.id+':'+t
+const libraryFolds=new Map()
+function expandedRefs(){
+ if(!libraryFolds.has(draftKey+':'+book.id))libraryFolds.set(draftKey+':'+book.id,new Set([category]))
+ return libraryFolds.get(draftKey+':'+book.id)
+}
+function libraryHeader(){
+ return '<header class="libBar"><small>资料库</small><div class="grow"></div>'+btn('foldAllRefs','收起','fold-vertical')+(writable()?btn('libraryAdd','新建','folder-plus'):'')+'</header><div class="libBar">'+btn('knowledgeMap','图谱与检查','network')+specialNav()+'</div>'
+}
+function renderLibrary(tree){
+ const open=expandedRefs(),all=docs()
+ tree.innerHTML=refGroups().map(t=>{
+  const k=refKey(t),rows=rankList(all.filter(x=>x.type===t),k,x=>x.id)
+  return '<div class="volGroup"><div class="volHead rankGroup" data-rank-type="'+esc(t)+'"><button data-a="rankFold" data-id="'+esc(t)+'" aria-expanded="'+open.has(t)+'">'+icon('chevron-down')+icon(isTop('types:'+book.id,t)?'pin':open.has(t)?'folder-open':'folder')+'<b>'+esc(t)+'</b><small>'+rows.length+'</small></button>'+(writable()?btn('new','','plus',t):'')+rankGrip(t)+'</div>'+
+  (open.has(t)?'<div class="volBody">'+(rows.map(x=>'<div class="chapterLine" data-rank-ref="'+esc(x.id)+'">'+btn('open',x.title,isTop(k,x.id)?'pin':'file-text',x.id,x.id===current.id?'chosen':'')+rankGrip(x.title)+'</div>').join('')||'<small class="libEmpty">暂无资料 · 可拖入此处</small>')+'</div>':'')+'</div>'
+ }).join('')
+ bindChapterDrag(tree,true)
+}
+function updateRefs(){
+ const tree=$('#tree'),pos=tree.scrollTop
+ renderLibrary(tree);tree.scrollTop=pos;icons()
+}
+Object.assign(deskActions,{
+ rankFold(t){const set=expandedRefs();if(set.has(t))set.delete(t);else set.add(t);updateRefs()},
+ foldAllRefs(){expandedRefs().clear();updateRefs()}
+})
+function getRankRow(el){
+ const {rank,rankRef,rankType}=el.dataset
+ if(rankType)return {kind:'type',id:rankType,title:rankType,k:'types:'+book.id}
+ const doc=data.get(rank||rankRef)
+ return {kind:rank?'book':'ref',id:doc.id,title:doc.title,k:rank?'books':refKey(doc.type),doc}
+}
+function rankIds(r){
+ if(r.kind==='type')return refGroups()
+ if(r.kind==='ref')return rankList(docs().filter(x=>x.type===r.doc.type),r.k,x=>x.id).map(x=>x.id)
+ const ids=rankList(books(),r.k,x=>x.id).map(x=>x.id)
+ const visible=Array.from(document.querySelectorAll('#catalog [data-rank]'),x=>x.dataset.rank)
+ const shown=new Set(visible)
+ let i=0
+ return ids.map(id=>shown.has(id)?visible[i++]:id)
+}
+let rankBusy=false
+async function moveRank(src,{dst,after,pin=false}){
+ if(rankBusy||!writable())return
+ rankBusy=true
+ try{
+  let k=src.k,ids=rankIds(src),pins=new Set(prefs().ranks?.[k]?.pinned),ranks={...prefs().ranks}
+  const top=pins.has(src.id)
+  if(pin){
+   if(top)pins.delete(src.id);else pins.add(src.id)
+  }else{
+   if(!dst||src.id===dst.id&&src.kind===dst.kind)return
+   if(src.kind==='ref'&&src.k!==dst.k){
+    const type=dst.kind==='type'?dst.id:dst.doc.type
+    if(type!==src.doc.type){
+     if(!closeRef())return
+     await flush()
+     const x=data.get(src.id)
+     if(!x||x.deleted||x.book!==book.id||pendingDocs.has(x.id)||pendingDocs.has(book.id))throw Error('请先同步资料再移动')
+     const moved=await api('ref-move','POST',{id:x.id,rev:x.rev,type})
+     data.set(x.id,moved)
+     if(current.id===x.id){current=moved;category=type}
+     await cacheDocs()
+     pins.delete(src.id)
+     ranks[k]={order:ids.filter(id=>id!==src.id),pinned:[...pins]}
+     k=refKey(type)
+     ids=rankIds({...src,k,doc:moved})
+     pins=new Set(prefs().ranks?.[k]?.pinned)
+     if(top)pins.add(src.id);else pins.delete(src.id)
+     expandedRefs().add(type)
+    }
+   }
+   ids=ids.filter(id=>id!==src.id)
+   if(dst.kind===src.kind){
+    const j=ids.indexOf(dst.id)
+    if(j<0)throw Error('目标已变化，请重新拖动')
+    const at=j+Number(after),boundary=ids.filter(id=>pins.has(id)).length
+    if(at<boundary)pins.add(src.id)
+    if(at>boundary)pins.delete(src.id)
+    ids.splice(at,0,src.id)
+   }else ids.push(src.id)
+  }
+  ranks[k]={order:ids,pinned:[...pins]}
+  await setAppearance({ranks})
+  if(src.kind==='book'){
+   if($('#sortBook'))$('#sortBook').selectedIndex=0
+   renderShelf()
+  }else if(category!=='章节')draw()
+  const row=[...document.querySelectorAll(rankSelector)].find(el=>getRankRow(el).k===k&&getRankRow(el).id===src.id)
+  row?.classList.add('justMoved')
+  row?.scrollIntoView({block:'nearest'})
+ }finally{rankBusy=false}
+}
+
+const leftRowSelector=rankSelector+',#tree .chapterLine,#tree .volHead,#tree .volBody>[data-a=open],.chapterRows .jump'
+function showRowMenu(row,x,y){
+ if(!row||dialog.open||chapterDrag||$('#gate'))return
+ dismissTabMenu()
+ const list=[],add=(label,i,run,disabled=false)=>list.push({label,i,run,disabled})
+ const call=(a,id='')=>()=>actions(a,id)
+ const ranked=row.matches(rankSelector)?getRankRow(row):null
+ const write=writable()
+ let label
+ if(ranked?.kind==='book'){
+  const id=ranked.id
+  label=ranked.title
+  add('继续写作','pen-line',call('book',id))
+  add(expandedBooks.has(id)?'收起目录':'展开目录','list',call('unfold',id))
+  if(write){
+   add('新建章节','file-plus',call('newInBook',id))
+   add('书名、简介与封面','book-open',call('editBook',id))
+   add('AI 写作','sparkles',call('composeBook',id))
+  }
+ }else if(ranked?.kind==='type'){
+  const t=ranked.id
+  label=t
+  add(expandedRefs().has(t)?'收起分类':'展开分类','folder',call('rankFold',t))
+  if(write){add('新建资料','file-plus',call('new',t));add('新建分类','folder-plus',call('libraryAdd'))}
+  add('收起全部分类','fold-vertical',call('foldAllRefs'))
+ }else if(row.matches('.volHead')){
+  const button=row.querySelector('[data-a=foldVolume]'),name=button.dataset.id
+  label=name||'未分卷'
+  add(button.ariaExpanded==='true'?'收起分卷':'展开分卷','folder',()=>button.click())
+  if(write){
+   add('卷内新建章节','file-plus',call('volumeChapter',name))
+   if(name)add('重命名分卷','pencil',call('renameVolume',name))
+   add('新建分卷','folder-plus',call('volumeNew'))
+   if(!batchActive())add('多选章节','list-checks',call('pickMode'))
+  }
+ }else{
+  const id=ranked?.id||row.dataset.chapter||row.dataset.id,doc=data.get(id)
+  if(!doc)return
+  label=doc.title
+  const openThen=a=>async()=>{
+   await actions('open',id)
+   if(current.id===id&&!$('#gate'))await actions(a,id)
+  }
+  add(isRef(doc)?'打开资料':'打开章节','file-text',call('open',id))
+  if(row.closest('#tree')){
+   if(isRef(doc)){
+    add('挂载到右边页','panel-right-open',call('mountRef',id))
+    if(write){
+     add('管理副链接','link',call('links',id))
+     add('移动到其他分类','folder-input',()=>{
+      modal('移动资料','<p>'+esc(label)+'</p><select id="moveRefType">'+options(refGroups().filter(t=>t!==doc.type))+'</select>'+btn('rankTransfer','移动','check',id,'primary'))
+     })
+    }
+   }else if(write){
+    add('同卷新建章节','file-plus',call('volumeChapter',doc.meta.volume||''))
+    if(movableChapter(doc))add('移动或调整顺序','folder-input',call('chooseMove',id))
+    add('多选章节','list-checks',()=>{deskActions.pickMode();document.querySelector('#tree [data-id="'+CSS.escape(id)+'"][data-a=pickRow]')?.click()})
+   }
+   add('历史版本','history',openThen('history'))
+   if(write){
+    add('重命名','pencil',async()=>{
+     await actions('open',id)
+     if(current.id===id&&!$('#gate')){title.focus();title.select()}
+    })
+    add('移至回收站','trash-2',openThen('delete'))
+   }
+  }
+ }
+ if(ranked&&write){
+  const {id,k}=ranked,pinned=!!isTop(k,id)
+  add(pinned?'取消置顶':'置顶','pin',()=>moveRank(ranked,{pin:true}))
+  const ids=rankIds(ranked).filter(i=>!!isTop(k,i)===pinned),pos=ids.indexOf(id)
+  for(const d of [-1,1]){
+   const next=ids[pos+d]
+   add(d<0?'上移':'下移',d<0?'arrow-up':'arrow-down',()=>moveRank(ranked,{dst:{...ranked,id:next},after:d>0}),!next)
+  }
+ }
+ const menu=document.createElement('div')
+ menu.id='tabPopup';menu.setAttribute('role','menu')
+ menu.innerHTML='<strong>'+esc(label)+'</strong>'+list.map(({label,i,disabled},n)=>'<button role="menuitem" data-op="'+n+'" '+(disabled?'disabled':'')+'>'+icon(i)+esc(label)+'</button>').join('')
+ document.body.append(menu);icons()
+ menu.style.left=Math.max(6,Math.min(x,innerWidth-menu.offsetWidth-8))+'px'
+ menu.style.top=Math.max(6,Math.min(y,innerHeight-menu.offsetHeight-8))+'px'
+ menu.onclick=async e=>{
+  e.stopPropagation()
+  const b=e.target.closest('button')
+  if(!b)return
+  dismissTabMenu()
+  try{await list[b.dataset.op].run()}catch(err){error(err)}
+ }
+ menu.querySelector('button:enabled')?.focus({preventScroll:true})
+}
+deskActions.rankTransfer=async id=>{
+ const row=[...document.querySelectorAll('[data-rank-ref]')].find(r=>r.dataset.rankRef===id)
+ if(!row)throw Error('请重新选择资料')
+ const type=$('#moveRefType').value
+ dialog.close()
+ await moveRank(getRankRow(row),{dst:{kind:'type',id:type}})
+}
+document.addEventListener('contextmenu',e=>{
+ const row=e.target.closest(leftRowSelector)
+ if(!row)return
+ e.preventDefault();showRowMenu(row,e.clientX,e.clientY)
+})
+document.addEventListener('click',e=>{
+ const grip=e.target.closest('.rankGrip')
+ if(!grip)return
+ e.stopPropagation()
+ const r=grip.getBoundingClientRect()
+ showRowMenu(grip.closest(rankSelector),r.left,r.bottom)
+},true)
+document.addEventListener('pointerdown',e=>{
+ const row=e.target.closest(leftRowSelector)
+ if(!row||e.pointerType!=='touch'||e.target.closest('.chapterGrip'))return
+ const cancel=()=>{clearTimeout(timer);for(const name of events)window.removeEventListener(name,cancel,true)}
+ const events=['pointerup','pointermove','pointercancel','contextmenu']
+ const timer=setTimeout(()=>{
+  cancel()
+  if(row.isConnected){
+   showRowMenu(row,e.clientX,e.clientY)
+   row.addEventListener('click',stopRankClick,{capture:true,once:true})
+   setTimeout(()=>row.removeEventListener('click',stopRankClick,true),700)
+  }
+ },520)
+ for(const name of events)window.addEventListener(name,cancel,true)
+},true)

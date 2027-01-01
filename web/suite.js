@@ -240,9 +240,10 @@ async function savePaneOnce(){
 async function switchDoc(id){
  if(!keepMount(data.get(id))&&!closeRef())return
  $('#desk')?.remove()
+ finishProse()
  const pos=dock?.positions[id]
- await savePane();await flush();dialog.close();select(data.get(id))
- if(pos){body.setSelectionRange(pos[0],pos[0]);body.scrollTop=pos[1]}
+ await savePane();await flush();dialog.close();select(data.get(id),true,true)
+ if(pos&&current.type!=='章节'){body.setSelectionRange(pos[0],pos[0]);body.scrollTop=pos[1]}
 }
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.key==='Tab'&&!dialog.open&&dock&&shelfPage.hidden&&pages.hidden){
@@ -961,8 +962,7 @@ function renderContents(){
  const tree=$('#tree'),items=docs().filter(x=>x.type===category)
  const row=x=>btn('open',x.title,x.meta.status==='定稿'?'circle-check':'file-text',x.id,x.id===current.id?'chosen':'')
  if(category!=='章节'){
-  const k='refs:'+book.id+':'+category
-  tree.innerHTML=btn('orderHub','条目排序与置顶','list','refs')+rankList(items,k,x=>x.id).map(x=>btn('open',x.title,isTop(k,x.id)?'pin':'file-text',x.id,x.id===current.id?'chosen':'')).join('')
+  renderLibrary(tree)
   return
  }
  const groups=new Map(),closed=foldedVolumes()
@@ -1223,12 +1223,12 @@ async function moveChapter(source,target){
   if(popup)dialog.oncancel=null
  }
 }
-function bindChapterDrag(tree){
+function bindChapterDrag(tree,ranked=false){
  tree.onpointerdown=e=>{
-  const line=e.target.closest('.chapterLine')
-  if(!line||movingChapter||chapterDrag||e.button!==0||!e.isPrimary)return
+  const line=e.target.closest(ranked?rankSelector:'.chapterLine')
+  if(!line||ranked&&(!writable()||e.target.closest('.chapterRows'))||movingChapter||chapterDrag||e.button!==0||!e.isPrimary)return
   if(e.pointerType==='touch'&&!e.target.closest('.chapterGrip'))return
-  const source=line.dataset.chapter,startX=e.clientX,startY=e.clientY
+  const source=ranked?getRankRow(line):line.dataset.chapter,startX=e.clientX,startY=e.clientY
   let x=startX,y=startY,ghost,marked,target,frame
   const pointer=e.pointerId
   function clearTarget(){
@@ -1239,6 +1239,17 @@ function bindChapterDrag(tree){
    clearTarget()
    const el=document.elementFromPoint(x,y)
    if(!tree.contains(el))return
+   if(ranked){
+    const hit=el.closest(rankSelector)||el.closest('.volGroup')?.querySelector('[data-rank-type]')
+    if(!hit||hit===line)return
+    const dst=getRankRow(hit)
+    const inside=source.kind==='ref'&&dst.kind==='type'
+    if(!inside&&source.kind!==dst.kind)return
+    const box=hit.getBoundingClientRect(),after=y>=box.top+box.height/2
+    target={dst,after}
+    marked=hit;hit.classList.add(inside?'dropInside':after?'dropAfter':'dropBefore')
+    return
+   }
    const group=el.closest('.volGroup')
    if(!group)return
    const volume=group.querySelector('[data-a=foldVolume]').dataset.id
@@ -1268,7 +1279,7 @@ function bindChapterDrag(tree){
    if(!ghost){
     if(Math.hypot(x-startX,y-startY)<6)return
     ghost=document.createElement('div')
-    ghost.className='chapterGhost';ghost.textContent=data.get(source).title
+    ghost.className='chapterGhost';ghost.textContent=ranked?source.title:data.get(source).title
     document.body.append(ghost)
     line.classList.add('lifting')
     tree.setPointerCapture(pointer)
@@ -1292,7 +1303,10 @@ function bindChapterDrag(tree){
    const dest=target
    cancelAnimationFrame(frame);clearTarget();ghost.remove();line.classList.remove('lifting')
    if(tree.hasPointerCapture(pointer))tree.releasePointerCapture(pointer)
-   if(t?.type==='pointerup'&&dest)moveChapter(source,dest).catch(error)
+   if(t?.type==='pointerup'){
+    if(ranked){window.addEventListener('click',stopRankClick,true);setTimeout(()=>window.removeEventListener('click',stopRankClick,true),80)}
+    if(dest)(ranked?moveRank(source,dest):moveChapter(source,dest)).catch(error)
+   }
   }
   function cancel(){finish(null)}
   function escape(t){if(t.key==='Escape')cancel()}

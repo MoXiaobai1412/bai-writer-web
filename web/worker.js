@@ -1,4 +1,4 @@
-const cache='xiaobai-4.0.0'
+const cache='xiaobai-4.0.1'
 self.oninstall=e=>e.waitUntil((async()=>{
  const c=await caches.open(cache)
  const r=await fetch('/',{cache:'reload'})

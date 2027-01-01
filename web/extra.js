@@ -13,7 +13,7 @@ async function saveExtra(k,v){
 }
 function extraShow(){
  const tabs=extraPages.map(([n,i],j)=>btn('extraTab',n,i,j,j===extraIndex?'active':'')).join('')
- pages.innerHTML=`<div class="pageWrap extPage"><header><div><small>小白写作</small><h1>创作工具</h1></div><div class="grow"></div><b>${esc(book?.title||'所有作品')}</b></header><div class="extNav">${tabs}</div><div id="extBody"></div></div>`
+ pages.innerHTML=`<div class="pageWrap extPage"><header><div><small>小白写作</small><h1>创作工具</h1></div><div class="grow"></div><b>${esc(book?.title||'所有作品')}</b></header><div class="extNav">${tabs}${['owner','full'].includes(info.scope)?btn('collabHub','协作与试读','users'):''}</div><div id="extBody"></div></div>`
  $('#extBody').innerHTML=(!book&&extraIndex!==0)?'请先从书架打开作品。':[inbox,templatesPage,mapsPage,calendarPage,submitPage,exportPage,zenPage][extraIndex]()
  icons()
  if(extraIndex===5&&book)sampleExport()

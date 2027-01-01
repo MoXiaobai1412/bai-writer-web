@@ -181,7 +181,7 @@
     const g=await request('create',{ids,role,name,label:q('#coLabel').value,hours:+q('#coHours').value})
     if(!host.isConnected)return
     q('.coContent').innerHTML=g.secret?`<div class="coCard"><h3>试读链接已生成</h3><p>链接仅在此处显示一次。请复制后私下发送，可在管理权限中随时撤销。</p><textarea readonly rows="4" id="coURL"></textarea>${button('copy','复制链接','','coMain')}</div>`:
-     '<div class="coCard"><h3>已邀请 '+escape(name)+'</h3><p>对方登录本站后，进入「设置 → 协作与试读 → 收到的邀请」即可查看。</p></div>'
+     '<div class="coCard"><h3>已邀请 '+escape(name)+'</h3><p>对方登录本站后，进入「工具 → 协作与试读 → 收到的邀请」即可查看。</p></div>'
     if(g.secret)q('#coURL').value=new URL('/read.html#'+g.secret,base).href
    },
    async copy(_,el){

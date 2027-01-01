@@ -152,7 +152,6 @@ function settingsGroups(){
    ...(owner?[['keys','API 密钥管理','key-round','签发密钥、分配权限或撤销访问']]:[])
   ]],
   ['数据与设备',[
-   ...(['owner','full'].includes(info.scope)?[['collabHub','协作与试读','users','邀请编辑、分享章节、查看收到的邀请和反馈']]:[]),
    ...(['owner','full'].includes(info.scope)?[
     ...(info.name?[['accountPanel','账号与密码','user-round','更改登录账号、密码或生成一次性恢复脚本']]:[]),
     ['movePanel','跨账号数据迁移','archive','导出 ZIP 或从其他站点导入作品、资料和设置']

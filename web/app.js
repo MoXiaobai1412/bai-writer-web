@@ -55,7 +55,7 @@ async function connect(){
  draftKey='draft:'+base+':'+info.uid
  await gateStart();paint();dialog.close();dialog.innerHTML='';$('main').hidden=false
  const draft=JSON.parse(storage.getItem(draftKey)||'null')
- select(draft||data.get(storage[draftKey+':active']))
+ select(draft||data.get(storage[draftKey+':active']),true,!draft&&!!storage[draftKey+':active']&&['','#write'].includes(location.hash))
  setTimeout(localCopy,2000)
  if(draft&&writable()){dirty=true;await flush()}
  if(location.hash==='#settings')await openSettings(false)
@@ -63,7 +63,7 @@ async function connect(){
  else if(location.hash==='#shelf')library(false)
  else if(['#search','#numbers'].includes(location.hash))await openPage(location.hash.slice(1),false)
 }
-function select(x,navigate=true){
+function select(x,navigate=true,opening=navigate&&x?.id!==current?.id){
  $('#desk')?.remove()
  rememberEditor()
  if(navigate&&(!shelfPage.hidden||!pages.hidden))routeShelf(false)
@@ -73,26 +73,36 @@ function select(x,navigate=true){
  gateBook(book.id)
  current=x&&!x.deleted&&(x.book===book.id||x.id===book.id)?x:chapters()[0]||book
  category=current.type==='作品'?'章节':current.type
+ if(category!=='章节')expandedRefs().add(category)
  storage[draftKey+':active']=current.id
  title.value=current.title;body.value=current.text;body.scrollTop=0;displayDoc(true);trailSelect()
  title.readOnly=body.readOnly=!writable()
+ continuation=null
+ const chapterOpen=opening&&current.type==='章节'
+ if(chapterOpen&&writable())formatChapterOnOpen()
  document.body.classList.remove('showleft','showright')
  draw()
+ if(chapterOpen)startAtEnd()
 }
+const leftPositions=new Map()
 function draw(){
  if(!current)return
  if(!batchActive())clearPicks()
- const types=[...info.types.slice(1,-1),...libraries()]
+ const previous=$('#tree'),positionKey=JSON.stringify([draftKey,book.id,category==='章节'])
+ if(previous?.clientHeight)leftPositions.set(previous.dataset.pos,previous.scrollTop)
  $('#left').innerHTML=`<button class="cover" data-a="books">${customCover(book)?`<img class="miniJacket" src="${customCover(book)}" alt="">`:''}<b>${esc(book.title)}</b><small>${chapters().length} 章 · ${chapters().reduce((s,x)=>s+count(x.text),0)} 字</small></button>
  <div class="tabs">${btn('cat','目录','list','章节',category==='章节'?'active':'')}${btn('cat','资料','layers','人物',category!=='章节'?'active':'')}</div>
- ${category==='章节'?'':`<select id="category">${options(rankList(types.slice(1),'types:'+book.id),category)}</select>${btn("libraryAdd","新建资料库","folder-plus")}${btn("knowledgeMap","图谱与资料检查","network")}${btn("orderHub","排序置顶","list","types")}${specialNav()}`}
- ${category==='章节'?chapterHeader():`<header><small>${esc(category)} · ${docs().filter(x=>x.type===category).length}</small><div class="grow"></div>${btn('new','','plus',category)}</header>`}<div class="grow scroll" id="tree"></div>
+ ${category==='章节'?chapterHeader():libraryHeader()}<div class="grow scroll" id="tree"></div>
  ${btn('import','导入与导出','arrow-left-right') }${btn('toolsHub','灵感箱','lightbulb','0')}${btn('trash','回收站','trash-2')}`
  renderContents()
  $('#crumb').textContent=book.title+'   /   '+(current.meta.volume||current.type)
  $('#tools').innerHTML=isRef(current)?btn('mountRef','挂载到右边页','panel-right-open',current.id)+btn('links','副链接 · '+(names(current).length-1),'link',current.id)+btn('libraryChat','设定 Agent','messages-square',book.id)+(['大纲','细纲'].includes(current.type)?btn('outlineChron','归纳时间线','route'):btn('historyChron','历史时间线','history'))+btn('noteMenu','更多','ellipsis'):(current.type==='章节'?btn('authorChat','创作助手','sparkles'):'')+btn('writeAI','AI 写作','pen-line')+btn('libraryChat','设定 Agent','messages-square',book.id)+btn('proof','校对','spell-check')+btn('more','更多','ellipsis')
  renderDock();applyKit();trailButtons();noteEditor?.refresh()
  side();stats();icons()
+ const tree=$('#tree')
+ tree.dataset.pos=positionKey
+ tree.scrollTop=leftPositions.get(positionKey)||0
+ tree.onscroll=()=>{if(tree.isConnected&&tree.clientHeight)leftPositions.set(positionKey,tree.scrollTop)}
 }
 function stats(){
  highlight()
@@ -109,7 +119,7 @@ function side(){
  }
  const x=current, m=x.meta, refs=docs().filter(y=>!['章节','素材'].includes(y.type)&&y!==x)
  $('#right').innerHTML=`<div class="tabs">${btn('tab','文稿信息','notebook-pen','info',tab==='info'?'active':'')}${btn('tab','AI 助手','sparkles','ai',tab==='ai'?'active':'')}</div><div class="scroll grow">${tab==='info'?`
- ${['owner','full'].includes(info.scope)?btn('collabHub','协作与试读','users','','row'):''}<h3>写作进度</h3><div class="metric">${count(x.text)} <small>/ ${Number(m.goal)||3000} 字</small></div><progress max="${Number(m.goal)||3000}" value="${count(x.text)}"></progress>
+ <h3>写作进度</h3><div class="metric">${count(x.text)} <small>/ ${Number(m.goal)||3000} 字</small></div><progress max="${Number(m.goal)||3000}" value="${count(x.text)}"></progress>
  ${x.type==='章节'&&!m.parent&&!m.conflictOf?finishControls():''}<details class="metaSettings"><summary>章节信息与目标</summary>${field('goal','本文目标',Number(m.goal)||3000,'number')}
  <label>状态<select id="status">${options(['未开始','写作中','待修订','定稿'],m.status)}</select></label>
  ${volumeField('volume',book,m.volume)}${field('order','排序序号（从小到大）',m.order||0,'number')}
@@ -120,6 +130,7 @@ function side(){
 }
 function edit(e){
  if(!writable())return
+ forgetContinuation()
  if(e?.inputType!=='applyNote'&&current.type==='章节'&&marks().length&&current.text!==body.value)current={...current,meta:{...current.meta,marks:shiftComments(current.text,body.value,marks())}}
  if(!replaying&&!e?.isComposing&&current.type==='章节'&&(e?.inputType==='manualIndent'||autoIndent()&&(e?.target===body||e?.inputType==='indentComposition'||e?.inputType==='insertProse'))){
   applyParagraphIndent(['insertLineBreak','insertParagraph'].includes(e?.inputType))
@@ -244,14 +255,14 @@ function library(push=true){
  shelfFilter='全部作品'
  shelfPage.innerHTML=`<div class="shelfInner">
  <header class="libraryTop"><h1>我的书架</h1><small>v${esc($('meta[name=writer-version]').content)}</small><div class="grow"></div>${btn('trash','回收站','trash-2')}${btn('theme','','moon')}</header>
- <div id="totals"></div><div class="flowLinks shelfAI">${btn("planBook","一键成书","book-open")}${btn("guideBook","按思路创作","route")}${btn("refShelf","参考书","library")}${btn("orderHub","排序置顶","list","books")}${btn("jobsAI","任务进度","list-checks")}</div>
+ <div id="totals"></div><div class="flowLinks shelfAI">${btn("planBook","一键成书","book-open")}${btn("guideBook","按思路创作","route")}${btn("refShelf","参考书","library")}${btn("jobsAI","任务进度","list-checks")}</div>
  <div class="shelfHead"><div class="shelfTabs">${['全部作品','创作中','已完结'].map(t=>btn('shelfFilter',t,'',t)).join('')}</div><div class="grow"></div>
  <div class="finder">${icon('search')}<input type="search" id="findBook" placeholder="搜索书名、简介、章节"></div>
- <select id="sortBook" aria-label="排序">${options(['最近更新','字数最多','章节最多','书名排序'])}</select>
+ <select id="sortBook" aria-label="排序">${options(['手动排序','最近更新','字数最多','章节最多','书名排序'])}</select>
  ${btn('editBook','新建作品','plus','','solid')}</div>
  <div class="bookTable"><div class="columns labels"><span>作品信息</span><span>最近编辑章节</span><span>章节</span><span>全书字数</span><span>更新时间</span><span>操作</span></div>
  <div id="catalog"></div></div></div>`
- $('#findBook').oninput=renderShelf;$('#sortBook').onchange=renderShelf;renderShelf()
+ bindChapterDrag(shelfPage,true);$('#findBook').oninput=renderShelf;$('#sortBook').onchange=renderShelf;renderShelf()
 }
 function shelfDate(time){
  const d=new Date(time),pad=x=>String(x).padStart(2,'0')
@@ -280,14 +291,14 @@ function renderShelf(){
  $('#totals').innerHTML=`<span>${icon('library-big')}<b>${stats.size}</b> 部作品</span><span>${icon('files')}<b>${num.toLocaleString()}</b> 章</span><span>${icon('pen-line')}<b>${total.toLocaleString()}</b> 字</span>`
  shelfPage.querySelectorAll('[data-a=shelfFilter]').forEach(t=>t.classList.toggle('selected',t.dataset.id===shelfFilter))
  const rows=[...stats.values()].filter(({x,chapters})=>((x.title+' '+x.text).toLowerCase().includes(q)||chapters.some(y=>y.title.toLowerCase().includes(q)))&&(shelfFilter==='全部作品'||(x.meta.status==='完结')===(shelfFilter==='已完结')))
- rows.sort([(a,b)=>b.time-a.time,(a,b)=>b.words-a.words,(a,b)=>b.n-a.n,(a,b)=>a.x.title.localeCompare(b.x.title,'zh-CN')][$('#sortBook').selectedIndex])
+ rows.sort([(a,b)=>b.time-a.time,(a,b)=>b.time-a.time,(a,b)=>b.words-a.words,(a,b)=>b.n-a.n,(a,b)=>a.x.title.localeCompare(b.x.title,'zh-CN')][$('#sortBook').selectedIndex])
  rankList(rows,'books',x=>x.x.id,$('#sortBook').selectedIndex===0)
  $('#catalog').innerHTML=rows.map(row=>{
   const {x,n,words,recent,time}=row
   const open=expandedBooks.has(x.id)
   const chapter=q&&row.chapters.find(y=>y.title.toLowerCase().includes(q))||recent
-  return `<div class="novel" data-rank="${esc(x.id)}" draggable="true"><div class="columns">
-   <div class="bookInfo">
+  return `<div class="novel" data-rank="${esc(x.id)}" ><div class="columns">
+   <div class="bookInfo">${rankGrip(x.title)}
    <button class="unfold" aria-expanded="${open}" title="${open?'收起':'展开'}章节" data-a="unfold" data-id="${x.id}">${icon(open?'chevron-down':'chevron-right')}</button>
    <button class="front" title="更换封面" aria-label="更换${esc(x.title)}的封面" data-a="coverBook" data-id="${x.id}">${jacket(x)}<span class="camera">${icon('camera')}</span></button>
    <div class="nameBlock"><button title="${esc(x.text||x.title)}" data-a="unfold" data-id="${x.id}">${esc(x.title)}</button>
@@ -569,7 +580,7 @@ async function actions(a,id,el){
   document.body.classList.remove('focus','showright')
   document.body.classList.toggle('showleft',matchMedia('(max-width:780px)').matches)
   draw()
-  $('#category').focus()
+  $('#tree [data-a=rankFold]')?.focus({preventScroll:true})
   return
  }
  if($('#refPanel')&&['book','create','recover','restore','upload','delete','makeRef','logout'].includes(a)&&!closeRef())return
@@ -643,7 +654,7 @@ async function actions(a,id,el){
  if(a==='focus'){document.body.classList.toggle('focus');zenRefresh();return}
  if(a==='write'){if(dock?.noDoc){dock.noDoc=false;renderDock();icons()}if(!current)return bookForm('');if(!shelfPage.hidden||!pages.hidden)routeShelf(false);document.body.classList.remove('focus','showleft','showright');if(mdReading)noteEditor.focus();else body.focus();return}
  if(a==='tab'){tab=id;side();return}
- if(a==='prefs')return modal('外观与排版',`<div class="aiGrid"><label>皮肤<select id="skin">${options(['素纸','松竹','暖杏','雾蓝','紫藤'],document.body.dataset.skin)}</select></label><label>写作背景<select id="paper">${options(['纯色','横线','点阵','远山'],document.body.dataset.paper)}</select></label></div><small>皮肤与背景跟随账号同步，夜间模式可在底栏切换。</small>`+field('size','字号（14–32）',storage.size||19,'number')+field('line','行距（1–3）',storage.line||2,'number')+`<label class="check"><input type="checkbox" id="cleanPaste" ${storage.cleanPaste==='off'?'':'checked'}>粘贴正文时自动清理空格和空行</label><label class="check"><input type="checkbox" id="cleanExit" ${storage.cleanExit==='off'?'':'checked'}>退出章节编辑时清理空格和空行</label><p>保留段落、原有两格全角缩进和英文单词间距。仅在本设备生效。</p>`+btn('apply','应用','check','','primary'))
+ if(a==='prefs')return modal('外观与排版',`<div class="aiGrid"><label>皮肤<select id="skin">${options(['素纸','松竹','暖杏','雾蓝','紫藤'],document.body.dataset.skin)}</select></label><label>写作背景<select id="paper">${options(['纯色','横线','点阵','远山'],document.body.dataset.paper)}</select></label></div><small>皮肤与背景跟随账号同步，夜间模式可在底栏切换。</small>`+field('size','字号（14–32）',storage.size||19,'number')+field('line','行距（1–3）',storage.line||2,'number')+`<label class="check"><input type="checkbox" id="cleanPaste" ${storage.cleanPaste==='off'?'':'checked'}>粘贴正文时自动清理空格和空行</label><label class="check"><input type="checkbox" id="cleanExit" ${storage.cleanExit==='off'?'':'checked'}>打开章节时清理空行，退出编辑时清理空格和空行</label><p>保留段落、原有两格全角缩进和英文单词间距。仅在本设备生效。</p>`+btn('apply','应用','check','','primary'))
  if(a==='apply'){
   if(writable())await setAppearance({skin:$('#skin').value,paper:$('#paper').value})
   storage.cleanExit=$('#cleanExit').checked?'on':'off'
@@ -683,7 +694,7 @@ async function actions(a,id,el){
   const work=data.get(id)
   const last=list().filter(x=>x.type==='章节'&&!x.meta.parent&&!x.meta.conflictOf&&x.book===id).sort((a,b)=>b.updated-a.updated)[0]
   const first=last||(!writable()?work:await put({id:crypto.randomUUID(),type:'章节',title:'第一章',rev:0,book:id}))
-  dialog.close();select(first);body.focus();break
+  dialog.close();select(first,true,true);body.focus();break
  }
  case 'open':await switchDoc(id);break
  case 'cat':if($('main').classList.contains('inPlot'))routeShelf(false);category=id;draw();break
@@ -699,7 +710,7 @@ async function actions(a,id,el){
    await put({...current,deleted:true});select(null)
   }break
  case 'trash':modal('回收站',[...data.values()].filter(x=>x.deleted).map(x=>btn('recover','恢复 · '+x.title,'rotate-ccw',x.id,'row')).join('')||'暂无已删除内容');break
- case 'recover':dialog.close();select(await put({...data.get(id),deleted:false}));break
+ case 'recover':dialog.close();await flush();select(await put({...data.get(id),deleted:false}),true,false);break
 
  case 'history':
   historyList=await api('items/'+current.id+'/history')
