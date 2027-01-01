@@ -5,6 +5,12 @@ const readerThemes=[
  ['宣纸 · 古典','#faf5e7','#342c20','#925337','serif'],
  ['松林 · 护眼','#eaf3eb','#213b31','#22684d','sans-serif'],
  ['深海 · 夜读','#151e2b','#d9e5f1','#8ccada','sans-serif'],
+ ['雾蓝 · 清晨','#eef4fa','#233955','#285c91','sans-serif'],
+ ['杏粉 · 花笺','#fff2f0','#4a3035','#95424e','serif'],
+ ['紫藤 · 暮色','#f3effa','#3c3055','#6a4e96','serif'],
+ ['暖棕 · 旧书','#e7d5b5','#3d3024','#753f1d','serif'],
+ ['石墨 · 暗色','#242525','#ece9e2','#efc994','sans-serif'],
+ ['墨黑 · 低光','#090a0b','#d0d0cf','#abd5c3','serif'],
  ['书页 · 黑白','#ffffff','#252525','#444444','serif']
 ]
 let exportSpecial=new Map()
@@ -31,8 +37,20 @@ function exportPage(){
  <div class="flowLinks">${['全部正文','全部资料','全选','清空'].map((n,i)=>btn('pubPick',n,'',i)).join('')}</div>
  <div class="pubChecklist">${[...groups].map(([name,rows])=>'<details '+(groups.size===1?'open':'')+'><summary><input type="checkbox" aria-label="选择整组" class="pubGroup">'+esc(name)+' · '+rows.length+'</summary>'+rows.map(x=>'<label><input type="checkbox" name="pubDoc" value="'+esc(x.id)+'" '+(x.type==='章节'?'checked':'')+'>'+esc(x.title)+'</label>').join('')+'</details>').join('')}</div></div>
  <div><h2 id="pubCount"></h2><label>正文排版<select id="pubStyle">${options(['原稿','起点 · 首行缩进','番茄 · 紧凑分段','七猫 · 段间留白'])}</select></label>
- <label>HTML 阅读模板<select id="pubTheme">${options(readerThemes.map(t=>t[0]))}</select></label>
- <pre id="pubSample"></pre><div class="flowLinks">${['HTML','TXT','Markdown','Word','EPUB','PDF','复制纯文本'].map(t=>btn('pubOut',t,t==='复制纯文本'?'copy':'download',t,t==='HTML'?'solid':'')).join('')}</div></div></div>`
+ <details class="readerSettings" open><summary>HTML 阅读设置</summary>
+ <div class="readerFields">
+ <label>目录位置<select id="pubToc">${options(['顶部','左侧','悬浮窗'])}</select></label>
+ <label class="check"><input id="pubHide" type="checkbox">目录自动隐藏</label>
+ <small class="wide">开启后，选择章节、点击正文或向下阅读时收起目录。</small>
+ <label>背景配色<select id="pubTheme">${options(readerThemes.map(t=>t[0]))}</select></label>
+ <label>纸面纹理<select id="pubTexture">${options(['纯色','横格','方格','点阵','柔光'])}</select></label>
+ <label class="check"><input id="pubSigned" type="checkbox">标题右侧显示作者</label>
+ <label>作者署名<input id="pubAuthor" placeholder="填写笔名" maxlength="100" disabled></label>
+ <label class="wide">作者留言<select id="pubMessage">${options(['不添加','正文前','正文后','悬浮窗'])}</select></label>
+ <label class="wide" id="pubNoteBox" hidden>留言内容<textarea id="pubNote" rows="4" placeholder="写给读者的话，可分段"></textarea></label>
+ </div></details>
+ <div class="extBar"><small>排版预览 · 首篇节选</small>${btn('previewReader','预览 HTML','eye')}</div>
+ <div id="pubSample"></div><div class="flowLinks">${['HTML','TXT','Markdown','Word','EPUB','PDF','复制纯文本'].map(t=>btn('pubOut',t,t==='复制纯文本'?'copy':'download',t,t==='HTML'?'solid':'')).join('')}</div></div></div>`
 }
 function exportSelection(){
  return [...document.querySelectorAll('[name=pubDoc]:checked')].map(el=>pubDoc(el.value)).filter(x=>x&&!x.deleted&&x.book===book.id)
@@ -44,9 +62,7 @@ function sampleExport(){
   const parent=el.closest('details'),all=parent.querySelectorAll('label input').length,num=parent.querySelectorAll('label input:checked').length
   el.checked=all===num;el.indeterminate=num>0&&num<all
  }
- const [,bg,fg,accent,font]=readerThemes[$('#pubTheme').selectedIndex],sample=$('#pubSample')
- Object.assign(sample.style,{background:bg,color:fg,fontFamily:font,borderLeft:'3px solid '+accent})
- sample.textContent=x?x.title+'\n\n'+formatExport(x).text.slice(0,300):'请勾选章节或资料'
+ readerSample(x)
 }
 deskActions.pubPick=id=>{
  for(const el of document.querySelectorAll('[name=pubDoc]'))el.checked=[pubDoc(el.value)?.type==='章节',isRef(pubDoc(el.value)),true,false][+id]
@@ -57,12 +73,126 @@ document.addEventListener('change',e=>{
  if(e.target.matches('.pubGroup'))e.target.closest('details').querySelectorAll('label input').forEach(x=>x.checked=e.target.checked)
  sampleExport()
 })
-function readerHtml(cs){
+const readerTextures=[
+ 'none',
+ 'repeating-linear-gradient(transparent 0 35px,var(--rule) 35px 36px)',
+ 'linear-gradient(var(--rule) 1px,transparent 1px),linear-gradient(90deg,var(--rule) 1px,transparent 1px)',
+ 'radial-gradient(var(--rule) 1px,transparent 1px)',
+ 'radial-gradient(ellipse at top left,var(--glow),transparent 70%)'
+]
+function readerSettings(strict=false){
  const [,bg,fg,accent,font]=readerThemes[$('#pubTheme').selectedIndex]
- return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(book.title)}</title>
- <style>body{background:${bg};color:${fg};font:19px/2 ${font};max-width:38em;margin:5vh auto;padding:0 5vw 10vh;overflow-wrap:anywhere}a{color:${accent};text-decoration:none}nav{padding:1em 0;border-block:1px solid currentColor}nav a{display:block}section{margin-top:4em}article{white-space:pre-wrap}h1,h2{line-height:1.45}small{opacity:.75}footer{display:flex;justify-content:space-between;margin-top:2em}@media print{section{break-before:page}footer{display:none}}</style>
- <h1 id="top">${esc(book.title)}</h1><nav>${cs.map((c,i)=>'<a href="#p'+i+'">'+(i+1)+'　'+esc(c.title)+'</a>').join('')}</nav>
- ${cs.map((c,i)=>'<section id="p'+i+'"><small>'+esc(c.type)+'</small><h2>'+esc(c.title)+'</h2><article>'+esc(c.text)+'</article><footer><a href="#top">返回目录</a>'+(i+1<cs.length?'<a href="#p'+(i+1)+'">下一篇 →</a>':'')+'</footer></section>').join('')}</html>`
+ const texture=$('#pubTexture').selectedIndex,position=$('#pubMessage').selectedIndex
+ const author=$('#pubSigned').checked?$('#pubAuthor').value.trim():''
+ const note=position?$('#pubNote').value.trim():''
+ if(strict&&$('#pubSigned').checked&&!author)throw Error('请填写署名，或取消显示作者')
+ if(strict&&position&&!note)throw Error('请填写留言，或选择不添加')
+ return {bg,fg,accent,font,author,note,position,auto:$('#pubHide').checked,toc:['top','left','float'][$('#pubToc').selectedIndex],
+ paper:'--rule:'+accent+'18;--glow:'+accent+'28;background-color:'+bg+';background-image:'+readerTextures[texture]+';background-size:'+['auto','auto','26px 26px','16px 16px','100% 100vh'][texture]}
+}
+function readerHeading(author){
+ return '<header><h1>'+esc(book.title)+'</h1>'+(author?'<span>'+esc(author)+' 著</span>':'')+'</header>'
+}
+function readerNote(note){
+ return note?'<aside><b>作者留言</b><div>'+esc(note)+'</div></aside>':''
+}
+function readerSample(first){
+ $('#pubAuthor').disabled=!$('#pubSigned').checked
+ $('#pubNoteBox').hidden=!$('#pubMessage').selectedIndex
+ const {paper,fg,accent,font,author,position,note}=readerSettings(),sample=$('#pubSample')
+ sample.style.cssText=paper+';color:'+fg+';font-family:'+font+';--ink:'+accent
+ sample.innerHTML=first?readerHeading(author)+(position===1?readerNote(note):'')+'<b>'+esc(first.title)+'</b><div>'+esc(formatExport({...first,text:first.text.slice(0,300)}).text)+'</div>'+(position===2?readerNote(note):'')+(position===3&&note?'<small>作者留言 · 悬浮窗</small>':''):'请勾选章节或资料'
+}
+document.addEventListener('input',e=>{
+ if(e.target.matches('#pubAuthor,#pubNote'))readerSample(exportSelection()[0])
+})
+deskActions.previewReader=()=>{
+ const cs=exportParts()
+ if(!cs.length)throw Error('请先勾选章节或资料')
+ const html=readerHtml(cs,true)
+ modal('HTML 预览','<iframe title="阅读预览" id="readerFrame" sandbox="allow-same-origin"></iframe>')
+ const frame=$('#readerFrame')
+ frame.onload=()=>{if(frame.contentDocument?.getElementById('toc'))bindReader(frame.contentDocument)}
+ frame.srcdoc=html
+}
+function bindReader(doc){
+ const toc=doc.getElementById('toc'),note=doc.getElementById('message'),win=doc.defaultView
+ const auto=toc.hasAttribute('data-auto')
+ const close=()=>{if(auto)toc.open=false}
+ const mobile=()=>win.innerWidth<=760
+ if(mobile()&&toc.classList.contains('left'))toc.open=false
+ doc.addEventListener('click',e=>{
+  const link=e.target.closest('a')
+  if(link){
+   const target=doc.getElementById(link.hash.slice(1))
+   if(target){
+    e.preventDefault()
+    if(target===toc){
+     toc.open=true
+     if(toc.classList.contains('top'))win.scrollTo(0,0)
+     toc.querySelector('summary').focus({preventScroll:true})
+     return
+    }
+    close()
+    target.scrollIntoView()
+    target.focus({preventScroll:true})
+    return
+   }
+  }
+  if(!toc.contains(e.target))close()
+  if(note&&!note.contains(e.target))note.open=false
+ })
+ doc.addEventListener('keydown',e=>{if(e.key==='Escape'){toc.open=false;if(note)note.open=false}})
+ if(note)note.addEventListener('toggle',()=>{if(note.open&&(mobile()||toc.classList.contains('float')))toc.open=false})
+ toc.addEventListener('toggle',()=>{if(toc.open&&note)note.open=false})
+ if(auto){
+  let y=win.scrollY
+  win.addEventListener('scroll',()=>{
+   if(win.scrollY>y+60){if(!toc.classList.contains('top')||toc.getBoundingClientRect().bottom<0)close();y=win.scrollY}
+   else if(win.scrollY<y)y=win.scrollY
+  },{passive:true})
+ }
+}
+function readerHtml(cs,preview=false){
+ const {bg,fg,accent,font,author,note,position,auto,toc,paper}=readerSettings(true)
+ const message=readerNote(note)
+ const directory='<details id="toc" class="'+toc+'" '+(auto?'data-auto':'')+(toc==='float'?'':' open')+'><summary>目录 · '+cs.length+'</summary><nav>'+cs.map((c,i)=>'<a href="#p'+i+'">'+(i+1)+'　'+esc(c.title)+'</a>').join('')+'</nav></details>'
+ return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(book.title)}</title>
+ <style>
+ *{box-sizing:border-box}
+ body{margin:0;${paper};background-attachment:fixed;color:${fg};font:19px/2 ${font};overflow-wrap:anywhere}
+ main{max-width:42em;margin:auto;padding:6vh 5vw 15vh}
+ header,footer{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px 20px}
+ header{border-bottom:1px solid var(--glow);padding-bottom:1em;margin-bottom:1.6em}
+ h1,h2{line-height:1.45;margin:.25em 0}h1{font-size:clamp(26px,5vw,40px);min-width:0}h2{font-size:1.45em;margin-bottom:1em}
+ header span,small,footer,details,aside{font-size:16px}
+ header span,summary,b,a{color:${accent}}
+ a{text-decoration:none}a:hover{text-decoration:underline}
+ details{border-radius:14px;background:${bg};border:1px solid var(--glow);overflow:hidden}
+ summary{cursor:pointer;font-weight:bold;padding:8px 16px;user-select:none}
+ nav{max-height:45vh;overflow:auto;padding:4px 12px 12px;overscroll-behavior:contain}
+ nav a{display:block;padding:5px 9px;border-radius:7px;color:inherit}nav a:hover{background:var(--rule)}
+ section{margin:3em 0;scroll-margin-top:32px;outline:none}
+ article,aside div{white-space:pre-wrap}
+ aside{margin:2em 0;padding:16px 22px;border-left:3px solid ${accent};background:var(--rule);border-radius:0 12px 12px 0}
+ footer{margin-top:2em;border-top:1px solid var(--glow);padding-top:1em}
+ .left,.float,#message{position:fixed;z-index:2;box-shadow:0 6px 28px #0002}
+ .left{left:14px;top:14px}.left[open]{width:min(25vw,300px)}.left nav{max-height:calc(100vh - 100px)}
+ .float,#message{right:16px;bottom:18px}.float[open],#message[open]{width:min(355px,calc(100vw - 32px))}
+ #message{left:16px;right:auto}#message[open],.float[open]{bottom:78px}.float nav{max-height:min(48vh,calc(100vh - 160px))}#message aside{max-height:min(50vh,calc(100vh - 160px));overflow:auto;margin:0;border:0}#message b{display:none}
+ .left[open]~main{margin-left:max(min(27vw,330px),calc(50% - 14em))}
+ @media(max-width:760px){
+ body{font-size:17px}main{padding:72px 6vw 142px}.left[open]~main{margin:auto}
+ .left[open]{width:min(320px,90vw)}.left nav{max-height:60vh}section{scroll-margin-top:72px}
+ }
+ @media print{body{background:white;color:black}details,footer{display:none}.left[open]~main,main{margin:0;padding:0}section{break-before:page}}
+ </style></head><body>
+ ${toc==='top'?'':directory}<main id="top">${readerHeading(author)}${toc==='top'?directory:''}
+ ${position===1?message:''}
+ ${cs.map((c,i)=>'<section id="p'+i+'" tabindex="-1"><small>'+esc(c.type)+'</small><h2>'+esc(c.title)+'</h2><article>'+esc(c.text)+'</article><footer><a href="#toc">返回目录</a>'+(i+1<cs.length?'<a href="#p'+(i+1)+'">下一篇 →</a>':'')+'</footer></section>').join('')}
+ ${position===2?message:''}</main>
+ ${position===3?'<details id="message"><summary>作者留言</summary>'+message+'</details>':''}
+ ${preview?'':'<script>('+bindReader.toString()+')(document)</script>'}</body></html>`
 }
 function exportParts(){return exportSelection().map(formatExport)}
 function formatExport(x){

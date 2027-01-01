@@ -1,4 +1,4 @@
-const cache='xiaobai-4.1.1'
+const cache='xiaobai-4.1.2'
 self.oninstall=e=>e.waitUntil((async()=>{
  const c=await caches.open(cache)
  const r=await fetch('/',{cache:'reload'})
@@ -14,7 +14,7 @@ self.onfetch=e=>{
  e.respondWith((async()=>{
   const local=await caches.open(cache)
   const exact=await local.match(e.request)
-  if(exact&&url.search==='?v=4.1.1')return exact
+  if(exact&&url.search==='?v=4.1.2')return exact
   try{
    const response=await fetch(e.request)
    if(response.ok||response.status<429)return response

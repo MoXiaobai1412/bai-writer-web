@@ -185,3 +185,27 @@ button.orgGrip{touch-action:none;cursor:grab;flex:none;color:var(--accent);paddi
 dialog:has(.organizer){width:min(740px,96vw)}
 #orgAll{margin-left:auto}
 
+
+
+.readerSettings{border:1px solid var(--line);border-radius:12px;margin:14px 0;overflow:hidden}
+.readerSettings summary{padding:12px 15px;font-weight:600;color:var(--accent);background:var(--rail);cursor:pointer}
+.readerFields{padding:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:12px;align-items:end}
+.readerFields .wide{grid-column:1/-1}
+.readerFields label{min-width:0;margin:0}
+.readerFields label[hidden]{display:none}
+.readerFields .check{display:flex;align-items:center;gap:8px;min-height:42px;cursor:pointer}
+.readerFields .check input{width:17px;height:17px;accent-color:var(--accent);flex:none}
+.readerFields input:disabled{opacity:.5}
+.readerFields small{line-height:1.6}
+.readerFields :is(textarea,select,input:not([type=checkbox])){width:100%;min-width:0;margin-top:5px}
+.pubGrid>div{min-width:0}
+.pubGrid #pubSample{white-space:normal;margin:10px 0 18px;line-height:1.9;max-height:250px;overflow:auto}
+.pubGrid #pubSample header{position:static;display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 12px;background:none;border-bottom:1px solid var(--ink);padding:0 0 10px;color:inherit}
+.pubGrid #pubSample h1{font-size:22px;color:inherit}
+.pubGrid #pubSample :is(span,small,aside){color:var(--ink);font-size:14px}
+.pubGrid #pubSample div{white-space:pre-wrap}
+.pubGrid #pubSample aside{margin:10px 0;padding-left:12px;border-left:2px solid var(--ink)}
+#workspaceDialog[open]:has(#readerFrame){width:min(1120px,96vw)}
+#workspaceDialog[open]:has(#readerFrame) .dialogContent{padding:0;overflow:hidden}
+#readerFrame{display:block;width:100%;height:min(74vh,900px);border:none}
+
