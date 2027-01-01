@@ -125,9 +125,9 @@ function authorView(){
  modal('创作助手',`<div id="authorPanel">
  <div class="authorBar"><b>${esc(current.title)}</b>${s.preview?'':btn('newAuthor','新对话','plus')}</div>
  <div id="authorLog" aria-live="polite">${s.rows.map(authorRow).join('')+authorPreview()+authorProposals(s)||welcome}</div>
- ${s.preview?`<div class="authorBar">${btn('dropAuthor','放弃改稿','x')}${btn('toggleDraftRows','全选 / 清空','check-check')}${btn('applyAuthor','应用勾选项','check','','solid')}</div><small id="authorStatus">勾选要保留的改动，也可以直接修改建议。</small>`:`<div class="authorBar authorOptions"><label class="check"><input type="checkbox" id="refOnly" ${s.library?'checked':''}>整理资料</label><label class="check"><input type="checkbox" id="planFirst" ${s.planFirst?'checked':''}>先构思</label><select id="authorMode" aria-label="执行方式"><option value="auto">按指令直接改稿</option><option value="preview">逐条确认改稿</option><option value="ask">只问答</option></select></div>
+ ${s.preview?`<div class="authorBar">${btn('dropAuthor','放弃改稿','x')}${btn('toggleDraftRows','全选 / 清空','check-check')}${btn('applyAuthor','应用勾选项','check','','solid')}</div><small id="authorStatus">勾选要保留的改动，也可以直接修改建议。</small>`:`<div class="authorBar authorOptions"><label class="check"><input type="checkbox" id="refOnly" ${s.library?'checked':''}>整理资料</label><label class="check"><input type="checkbox" id="planFirst" ${s.planFirst?'checked':''}>先构思</label><select id="authorMode" aria-label="执行方式"><option value="auto">按指令直接改稿</option><option value="preview">逐条确认改稿</option><option value="ask">只问答</option><option value="direct" hidden>直接入库</option></select></div>
  <textarea rows="3" maxlength="3000" id="authorInput" placeholder="输入写作要求，或说「给巨鲸的人物卡加上昵称鲸鲸」…"></textarea>
- <div class="authorBar"><small id="authorStatus" role="status"></small><button data-a="stopAuthor" hidden>${icon('square')}停止</button>${btn('askAuthor','发送','send','','solid')}</div>`}</div>`)
+ <div class="authorBar"><small id="authorStatus" role="status"></small><button data-a="stopAuthor" hidden>${icon('pause')}暂停</button>${btn('askAuthor','发送','send','','solid')}</div>`}</div>`)
  const log=$('#authorLog')
  log.scrollTop=s.preview?$('.pendingEdits').offsetTop-log.offsetTop:log.scrollHeight
  if(s.preview){
@@ -143,17 +143,18 @@ function authorView(){
  }
  $('#authorMode').value=s.mode
  const box=$('#authorInput')
+ box.value=s.nextDraft||'';s.nextDraft=''
  function describe(){
   s.mode=$('#authorMode').value;s.planFirst=$('#planFirst').checked
   s.library=$('#refOnly').checked
   const options=$('#authorMode').options
   options[0].textContent=s.library?'确认后入库':'按指令直接改稿'
   options[1].hidden=s.library
-  if(s.library&&s.mode==='preview')options[1].textContent='确认后入库'
-  else options[1].textContent='逐条确认改稿'
+  options[3].hidden=!s.library
+  if(s.library&&s.mode==='preview'||!s.library&&s.mode==='direct')s.mode=$('#authorMode').value='auto'
   $('#planFirst').disabled=s.library
   if(s.library){
-   $('#authorStatus').textContent=s.mode==='ask'?'仅检索 · 不改资料':'仅处理资料 · 确认后入库'
+   $('#authorStatus').textContent=s.mode==='ask'?'仅检索 · 不改资料':s.mode==='direct'?'新增和修改直接入库 · 删除仍需确认':'仅处理资料 · 确认后入库'
    return
   }
   $('#authorStatus').textContent=[s.start===s.at?'本章':'选段 '+count(body.value.slice(s.start,s.at))+' 字',s.planFirst?'先构思':'自动识别',s.mode==='ask'?'不改原文':s.mode==='preview'?'确认后写入':'改稿可撤销'].join(' · ')
@@ -264,22 +265,35 @@ Object.assign(deskActions,{
   const controller=new AbortController()
   const stop=s.stop=()=>controller.abort()
   dialog.addEventListener('close',stop,{once:true})
-  const controls=panel.querySelectorAll('textarea,button:not([data-a=stopAuthor]),select,input')
+  const controls=panel.querySelectorAll('textarea:not(#authorInput),button:not([data-a=stopAuthor]),select,input')
   controls.forEach(el=>el.disabled=true)
   const cancel=panel.querySelector('[data-a=stopAuthor]'),send=panel.querySelector('[data-a=askAuthor]')
   cancel.hidden=false;send.hidden=true
   $('#error')?.remove()
   const status=$('#authorStatus')
+  const pending=outgoingChat(box,$('#authorLog'),question,status)
+  box.oninput=()=>s.nextDraft=box.value
   const live=()=>dialog.open&&panel.isConnected&&!controller.signal.aborted
   try{
    const args={libraryTools:true,pendingTitles:s.refs?.pending.map(c=>c.title||c.old.title).join("、"),book:doc.book,source:doc.id,rev:doc.rev,start:s.start,at:s.at,mode:s.mode,request:question,history:s.rows.slice(-8).map(({question,answer,undone})=>({question,answer:undone?'改动已撤销':answer}))}
    const library=async()=>{
     status.textContent='正在检索本书资料、核对已有设定…'
-    const j=await askAuthorLibrary(s,args,controller.signal)
+    let j=await askAuthorLibrary(s,args,controller.signal)
     if(!live())return
     const m=j.messages.at(-1)
+    let receipt=''
+    if(s.library&&s.mode==='direct'){
+     cancel.hidden=true;status.textContent='正在保存资料…'
+     const proposal=j
+     try{
+      j=await fileNewProposals(args.book,s.refs,j)
+      if(j!==proposal)receipt=j.messages.at(-1).text
+     }catch(err){receipt='直接入库未确认，请同步后检查：'+err.message}
+    }
     s.refs=j
-    retainAuthor(s,{question,answer:[m.text,m.warning].filter(Boolean).join('\n'),sources:m.sources?.map(x=>x.title),reasoning:j.reasoning})
+    if(s.mode==='direct')s.mode='auto'
+    if(!live())return
+    retainAuthor(s,{question,answer:[m.text,m.warning,receipt].filter(Boolean).join('\n'),sources:m.sources?.map(x=>x.title),reasoning:j.reasoning})
    }
    const explicitLibrary=/^(?:请|帮我|麻烦|先|把|将|给|在)*(?:查阅|查找|搜索|检索|查询|整理|更新|新建|修改|移除|删除|新增|补充|完善).{0,24}(?:资料库|人物卡|资料卡|副链接|人物档案|设定卡)/u
    if(s.library||explicitLibrary.test(question)&&!/(续写|扩写|改写|润色|改稿|写进正文)/.test(question))return await library()
@@ -291,7 +305,7 @@ Object.assign(deskActions,{
     status.textContent='2 / 2 · 正在根据提纲'+(s.mode==='ask'?'回答…':'准备改稿…')
     const log=$('#authorLog')
     log.querySelector('.authorWelcome')?.remove()
-    log.insertAdjacentHTML('beforeend',`<div class="authorQ">${esc(question)}</div><div class="planWorking"><b>写作提纲</b>${reasonBadge(plan.reasoning)}${esc(plan.plan)}</div>`)
+    log.insertAdjacentHTML('beforeend',`<div class="planWorking"><b>写作提纲</b>${reasonBadge(plan.reasoning)}${esc(plan.plan)}</div>`)
     icons();log.scrollTop=log.scrollHeight
    }else status.textContent='正在结合原文与资料生成答复…'
    const r=await api('ideas','POST',{...args,action:'compose',plan:plan?.plan},controller.signal)
@@ -309,11 +323,12 @@ Object.assign(deskActions,{
    retainAuthor(s,row)
   }catch(e){
    if(panel.isConnected&&dialog.open){
-    status.textContent=controller.signal.aborted?'已停止，原文未改动':e.status===409?'本章已在其他设备修改，请关闭后同步':e.message
+    status.textContent=controller.signal.aborted?'已暂停，可重新发送':e.status===409?'本章已在其他设备修改，请关闭后同步':e.message
     const note=panel.querySelector('.planWorking')
-    if(note){note.previousElementSibling?.remove();note.remove()}
+    note?.remove();pending.retry()
    }
   }finally{
+   pending.finish()
    dialog.removeEventListener('close',stop)
    controls.forEach(el=>el.disabled=false);s.pending=false;s.stop=null
    cancel.hidden=true;send.hidden=false

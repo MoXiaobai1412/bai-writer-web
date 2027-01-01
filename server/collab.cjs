@@ -11,6 +11,7 @@ module.exports=function(db,workspace,lowSpace){
  CREATE INDEX IF NOT EXISTS share_book ON shares(owner,book);
  CREATE INDEX IF NOT EXISTS share_user ON shares(recipient);
  CREATE TABLE IF NOT EXISTS share_events(id INTEGER PRIMARY KEY,share TEXT,doc TEXT,title TEXT,actor TEXT,kind TEXT,stamp INTEGER,quote TEXT,note TEXT,beforeSeq INTEGER,afterSeq INTEGER,done INTEGER DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS share_notes(event INTEGER PRIMARY KEY, author TEXT NOT NULL, pos INTEGER, version TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS share_log ON share_events(share,id);
  `)
  const lookup=(uid,id)=>JSON.parse(db.prepare('select doc from versions where uid=? and id=? order by seq desc limit 1').get(uid,id)?.doc||'null')
@@ -64,7 +65,7 @@ module.exports=function(db,workspace,lowSpace){
     return ok({ok:true})
    }
    const source=' from share_events e join shares s on s.id=e.share where s.owner=? and s.book=?'
-   if(action==='events')return ok(db.prepare('select e.*,s.label,s.recipient is null as guest'+source+' and e.id<? order by e.id desc limit 60').all(uid,b.book,Number(b.before)||Number.MAX_SAFE_INTEGER))
+   if(action==='events')return ok(db.prepare('select e.*,s.label,s.recipient is null as guest,(select pos from share_notes where event=e.id) pos,(select version from share_notes where event=e.id) version'+source+' and e.id<? order by e.id desc limit 60').all(uid,b.book,Number(b.before)||Number.MAX_SAFE_INTEGER))
    const event=db.prepare('select e.*'+source+' and e.id=?').get(uid,b.book,b.event)
    if(!event)return denied()
    if(action==='resolve'){
@@ -92,6 +93,34 @@ module.exports=function(db,workspace,lowSpace){
   const x=lookup(g.owner,b.doc)
   if(!valid(x,g))return denied()
   if(action==='read')return ok({...title(x),text:x.text,rev:x.rev,role:g.role})
+  // The link grants access to the work. It never grants access to another visitor's notes.
+  const author=guest?(/^[a-f0-9]{64}$/.test(b.reader||'')?hash(g.id+':'+b.reader):null):uid
+  if(action==='notes'||action==='removeNote'||action==='updateNote'){
+   if(!author||g.role==='read')return denied()
+   const where=" from share_events e left join share_notes n on n.event=e.id where e.share=? and e.doc=? and e.kind='comment' and (n.author=? or (?=1 and n.author is null))"
+   const args=[g.id,x.id,author,+!guest]
+   if(action==='notes'){
+    const rows=db.prepare('select e.id,e.note,e.quote,e.actor,e.done,e.stamp,n.pos,n.version'+where+' order by e.id desc limit 201').all(...args)
+    return ok({items:rows.slice(0,200),more:rows.length>200,rev:x.rev})
+   }
+   const row=db.prepare('select e.id,n.version'+where+' and e.id=?').get(...args,b.event)
+   if(!row)return denied()
+   if(row.version!==b.version)return fail('批注已修改，请稍后重试',409)
+   if(action==='updateNote'){
+    const note=String(b.note||'').trim()
+    if(!note||note.length>2000)return fail('请输入 1–2000 字批注')
+    db.prepare('update share_events set note=?,done=0 where id=?').run(note,row.id)
+    db.prepare('insert or replace into share_notes values(?,?,(select pos from share_notes where event=?),?)').run(row.id,author,row.id,randomUUID())
+   }else{
+    db.exec('BEGIN IMMEDIATE')
+    try{
+     db.prepare('delete from share_notes where event=?').run(row.id)
+     db.prepare('delete from share_events where id=?').run(row.id)
+     db.exec('COMMIT')
+    }catch{db.exec('ROLLBACK');throw Error('删除失败')}
+   }
+   return ok({ok:true})
+  }
   if(g.role==='read'||!['edit','comment'].includes(action)||action==='edit'&&(guest||g.role!=='edit'||!chapter(x)))return denied()
   if(lowSpace())return fail('存储空间不足',507)
   if(b.rev!==x.rev)return fail('作者或另一位编辑已更新此文稿。请复制未保存的内容，再重新加载。',409)
@@ -101,7 +130,14 @@ module.exports=function(db,workspace,lowSpace){
    const quote=String(b.quote||''),note=String(b.note||'').trim()
    if(!note||note.length>2000||quote.length>600||!x.text.includes(quote))return fail('反馈限 1–2000 字，引用原文最多 600 字')
    if(db.prepare('select count(*) n from share_events where share=? and stamp>?').get(g.id,Date.now()-60000).n>=30)return fail('提交过于频繁，请稍后再试',429)
-   log.run(g.id,x.id,x.title,actor,action,Date.now(),quote,note,null,null)
+   const pos=quote?(b.pos??x.text.indexOf(quote)):null
+   if(quote&&(!Number.isSafeInteger(pos)||pos<0||!x.text.startsWith(quote,pos)))return fail('选段已变化，请重新选择')
+   db.exec('BEGIN IMMEDIATE')
+   try{
+    const event=log.run(g.id,x.id,x.title,actor,action,Date.now(),quote,note,null,null).lastInsertRowid
+    if(author)db.prepare('insert into share_notes values(?,?,?,?)').run(event,author,pos,randomUUID())
+    db.exec('COMMIT')
+   }catch{db.exec('ROLLBACK');return fail('批注保存失败')}
    return ok({ok:true})
   }
   if(typeof b.text!=='string'||!b.text.trim()||Buffer.byteLength(b.text)>4000000||b.text===x.text)return fail('正文未变化、为空或超出 4 MB')

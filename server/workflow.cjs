@@ -464,6 +464,7 @@ function init(db,lowSpace){
       }
      }
      await require('./agent.cjs').converse({lib,state,query,allowed,mode:b.mode,pin:b.pin,context,call:input=>ask(config,'chat',{...input,...authorContext},limit,report)})
+     limit.throwIfAborted()
      return commit()
     }finally{chatting.delete(slot)}
    }

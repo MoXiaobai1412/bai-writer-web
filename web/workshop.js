@@ -113,10 +113,10 @@ function renderChat(j){
  ${(m.sources||[]).map(x=>btn('agentSource',x.title,'book-open',x.id)).join('')}</div>`).join('')
  const changes=proposalCards(j.pending)
  $('#chatPanel').innerHTML=`<div class="threadBar"><select aria-label="历史对话" id="thread">${j.threads.map(t=>`<option value="${esc(t.id)}" ${t.id===j.thread?'selected':''}>${esc(t.name)}</option>`).join('')}</select>${btn('newChat','新建对话','plus')}</div><div id="threadForm" hidden><input id="threadName" maxlength="60" aria-label="新对话名称" placeholder="新对话名称">${btn('createThread','创建','check') }${btn('cancelThread','取消','x')}</div><div class="agentLayout"><div class="agentChat"><div id="messages">${messages||'<h3>从一个想法聊起</h3><p>讨论支线、核对设定，或直接告诉我哪些内容需要调整。</p>'}</div>
- <div class="agentSettings"><select id="agentMode" aria-label="协作方式"><option value="assist">讨论并整理</option><option value="discuss">只讨论</option></select>
+ <div class="agentSettings"><select id="agentMode" aria-label="协作方式"><option value="assist">确认后入库</option><option value="direct">直接入库（删除需确认）</option><option value="discuss">只讨论</option></select>
  <select id="agentPin" aria-label="指定参考条目"><option value="">自动检索 · 可指定参考</option>${docs.map(x=>`<option value="${x.id}">${esc(x.type)} · ${esc(x.title)}</option>`).join('')}</select></div>
  <textarea id="chatInput" aria-label="与设定 Agent 讨论" maxlength="16000" rows="3" placeholder="例如：保留她的身世，把第二条支线补进大纲，再查查哪些人物卡要同步修改。">${esc(draft.text)}</textarea>
- <div class="flowLinks">${btn('clearChat','清空','trash-2')}<small>Ctrl + Enter 发送</small>${flowButton('askChat','发送','send')}</div>
+ <div class="flowLinks chatControls"><small>Ctrl + Enter 发送</small>${btn('clearChat','清空','trash-2')}<button type="button" class="pauseAgent" hidden>${icon('pause')}暂停</button>${flowButton('askChat','发送','send')}</div>
  ${reasonBadge(j.reasoning)}<small>模型可检索本书资料、章节片段和讨论记录。每条消息最多调用 4 次。正文只读。</small></div>
  <div class="agentReview"><h3>待确认 · ${j.pending.length}</h3>${changes?`<div class="agentCards">${changes}</div>
  <div class="flowLinks">${btn('markProposals','全选','check-check') }${flowButton('applyChat','应用勾选项','check')}</div>`:
@@ -138,19 +138,43 @@ async function talk(action,idx){
  if(action==='clear'&&!confirm('清空当前对话和它的未应用方案？其他对话会保留。'))return
  if(el.dataset.busy)return
  const aliases=Object.fromEntries([...el.querySelectorAll('[data-alias]')].map(x=>[x.dataset.alias,x.value]))
+ const ask=action==='ask',box=$('#chatInput'),message=box.value
+ if(ask&&!message.trim())return
  el.dataset.busy='yes'
- const controls=el.querySelectorAll('button,textarea,input,select')
+ const pause=el.querySelector('.pauseAgent'),send=el.querySelector('[data-a=askChat]'),status=el.querySelector('.chatControls small')
+ const controls=[...dialog.querySelectorAll('.agent button:enabled,.agent textarea:enabled,.agent input:enabled,.agent select:enabled')].filter(x=>x!==pause&&(!ask||x!==box))
  controls.forEach(x=>x.disabled=true)
- const wait=document.createElement('p');wait.className='flowWait';wait.textContent=action==='ask'?'正在查阅设定与讨论记录…':'正在同步…';el.prepend(wait)
  const mode=$('#agentMode').value,pin=$('#agentPin').value
+ const controller=new AbortController(),stop=()=>controller.abort()
+ let pending
+ if(ask){
+  $('#error')?.remove()
+  pending=outgoingChat(box,$('#messages'),message,status)
+  status.textContent='正在查阅设定…'
+  send.hidden=true;pause.hidden=false;pause.onclick=stop
+  dialog.addEventListener('close',stop,{once:true})
+ }else status.textContent='正在同步…'
  try{
-  const j=await api('library-chat','POST',{action,book:id,revision:chatState.revision,message:$('#chatInput').value,indices,mode,pin,thread:chatState.thread,aliases})
-  if(action==='ask')agentDrafts.set(key,{mode,pin})
+  let j=await api('library-chat','POST',{action,book:id,revision:chatState.revision,message,indices,mode:mode==='direct'?'assist':mode,pin,thread:chatState.thread,aliases},controller.signal)
+  if(controller.signal.aborted)throw new DOMException('暂停','AbortError')
+  pause.hidden=true
+  if(action==='ask'&&mode==='direct'&&el.isConnected&&dialog.open){
+   try{j=await fileNewProposals(id,chatState,j)}
+   catch(err){renderChat(j);throw err}
+  }
+  if(ask)agentDrafts.set(key,{text:box.value,mode:mode==='direct'?'assist':mode,pin})
   if(action==='clear')agentDrafts.delete(key)
   if(!el.isConnected||!dialog.open)return
   $('#error')?.remove();renderChat(j)
   if(action==='apply')await syncFlow()
- }finally{delete el.dataset.busy;controls.forEach(x=>x.disabled=false);wait.remove()}
+ }catch(err){
+  if(ask&&box.isConnected){pending.retry();status.textContent=controller.signal.aborted?'已暂停，可重新发送':'发送失败，请重试'}
+  if(!controller.signal.aborted)throw err
+ }finally{
+  pending?.finish();dialog.removeEventListener('close',stop)
+  delete el.dataset.busy;controls.forEach(x=>x.disabled=false)
+  send.hidden=false;pause.hidden=true
+ }
 }
 document.addEventListener('keydown',e=>{
  if(e.altKey&&e.code==='KeyJ'&&!dialog.open&&info&&book){e.preventDefault();workshop.libraryChat(book.id).catch(error)}
@@ -335,4 +359,39 @@ const workshop={
  simulate(){return runScene('simulate')},refreshScene(){return runScene('refresh')},
  refreshLine(i){return runScene('line',+i)},insertScene(){return runScene('insert')},
  undoScene(){readTurns();const s=sceneState;[s.turns,s.undo]=[s.undo,s.turns];sceneView()}
+}
+
+// Never accept older untouched proposals or deletions as part of a direct request.
+async function fileNewProposals(book,previous,next){
+ const old=new Set((previous?.pending||[]).map(x=>JSON.stringify(x)))
+ const indices=next.pending.flatMap((c,i)=>['create','update'].includes(c.op)&&!old.has(JSON.stringify(c))?[i]:[])
+ if(!indices.length)return next
+ const result=await api('library-chat','POST',{book,thread:next.thread,revision:next.revision,action:'apply',indices})
+ await syncFlow()
+ return result
+}
+
+// Keep the outgoing message separate from any new draft typed while waiting.
+function outgoingChat(box,log,question,status){
+ box.value=''
+ const row=document.createElement('div')
+ row.className='authorQ chatOutgoing'
+ row.textContent=question
+ log.querySelector('.authorWelcome')?.remove()
+ log.append(row);log.scrollTop=log.scrollHeight
+ status.classList.add('chatLoading')
+ status.setAttribute('role','status')
+ return {
+  retry(){
+   if(!box.value){box.value=question;row.remove()}
+   else{
+    const reuse=document.createElement('button')
+    reuse.textContent='重新填入'
+    reuse.onclick=()=>{box.value=question+'\n'+box.value;row.remove();box.focus()}
+    row.append(reuse)
+   }
+   box.dispatchEvent(new Event('input'))
+  },
+  finish(){status.classList.remove('chatLoading')}
+ }
 }

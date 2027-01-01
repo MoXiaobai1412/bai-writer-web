@@ -7,8 +7,8 @@ function rankList(items,k,id=x=>x,manual=true){
 const referenceCall=(action,params={})=>api('reference','POST',{action,...params})
 async function refShelf(){
  const items=await referenceCall('list')
- modal('参考书',`<div class="co"><p>仅上传有权使用的 TXT 或 Markdown 文件（UTF-8，最大 7 MiB）。参考书独立存放，不参与普通 AI 检索。请在 AI 写作中明确选择需要参考的片段。</p>
- <input id="referenceFile" type="file" accept=".txt,.md,.markdown">${btn('uploadReference','导入参考书','upload','','coMain')}
+ modal('参考书',`<div class="co"><p>仅上传有权使用的 TXT 或 Markdown 文件（UTF-8，单本最大 64 MiB）。参考书独立存放，不参与普通 AI 检索。请在 AI 写作中明确选择需要参考的片段。</p>
+ <div class="refUpload"><input id="referenceFile" type="file" accept=".txt,.md,.markdown">${btn('uploadReference','导入参考书','upload','','coMain')}<small id="refProgress" role="status"></small></div>
  ${items.map(x=>'<div class="coCard"><small>参考书 · '+x.size+' 字符</small><div class="coTop"><b>'+esc(x.title)+'</b>'+btn('readReference','阅读','book-open',x.id)+btn('deleteReference','删除','trash-2',x.id)+'</div></div>').join('')}</div>`)
 }
 const guideFields=[
@@ -73,29 +73,45 @@ Object.assign(deskActions,{
   return showJob(id)
  },
  async uploadReference(){
-  const f=$('#referenceFile').files[0]
-  if(!f||f.size>7*1024*1024||!/[.](txt|md|markdown)$/i.test(f.name))throw Error('请选择不超过 7 MiB 的 TXT 或 Markdown')
-  await referenceCall('add',{title:f.name.replace(/\.[^.]+$/,''),text:new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer())});await refShelf()
+  const input=$('#referenceFile'),f=input.files[0],submit=$('[data-a=uploadReference]'),status=$('#refProgress')
+  if(!f||!f.size||f.size>64*1024*1024||!/[.](txt|md|markdown)$/i.test(f.name))throw Error('请选择非空的 TXT 或 Markdown 文件，单本最大 64 MiB。')
+  const id=crypto.randomUUID(),size=1024*1024
+  submit.disabled=input.disabled=true
+  $('#error')?.remove()
+  try{
+   for(let part=0;part*size<f.size;part++){
+    if(!input.isConnected||!dialog.open)return
+    status.textContent='正在导入 · '+Math.floor(part*size/f.size*100)+'%'
+    const chunk=await new Promise((resolve,reject)=>{
+     const reader=new FileReader()
+     reader.onerror=()=>reject(Error('无法读取文件'))
+     reader.onload=()=>resolve(reader.result.split(',')[1])
+     reader.readAsDataURL(f.slice(part*size,(part+1)*size))
+    })
+    await referenceCall('upload',{id,title:f.name.replace(/\.[^.]+$/,''),bytes:f.size,part,chunk})
+   }
+   if(input.isConnected&&dialog.open)await refShelf()
+  }finally{status.textContent='';submit.disabled=input.disabled=false}
  },
  async readReference(id){
-  const r=await referenceCall('read',{id})
-  modal('参考书 · '+r.title,'<textarea readonly rows="20" id="refPages"></textarea>'+btn('refShelf','返回参考书','arrow-left'))
-  $('#refPages').value=r.body
+  modal('阅读参考书','<div class="refPager"></div><textarea readonly rows="20" id="refPages"></textarea>'+btn('refShelf','返回参考书','arrow-left'))
+  await referencePages($('#refPages'),id,$('.refPager'))
  },
  async deleteReference(id){if(confirm('永久删除这本参考书？')){await referenceCall('delete',{id});await refShelf()}},
  async pickReference(){
   const host=$('#explicitRef'),list=await referenceCall('list')
   if(!list.length)throw Error('请先在书架导入参考书')
-  host.innerHTML='<label>本次引用 · 仅提交选中的 1–4000 字<select id="refSource"><option value="">选择参考书</option>'+list.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title)+'</option>').join('')+'</select></label><textarea id="refExcerpt" rows="5" readonly></textarea>'+btn('useReference','确认选段','check')+btn('clearReference','取消引用','x')
+  host.innerHTML='<label>本次引用 · 仅提交选中的 1–4000 字<select id="refSource"><option value="">选择参考书</option>'+list.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title)+'</option>').join('')+'</select></label><div class="refPager"></div><textarea id="refExcerpt" rows="5" readonly></textarea>'+btn('useReference','确认选段','check')+btn('clearReference','取消引用','x')
   $('#refSource').onchange=async e=>{
    const id=e.target.value,box=$('#refExcerpt');box.value='';delete box.dataset.id
-   if(id)try{const r=await referenceCall('read',{id});if(e.target.value===id){box.value=r.body;box.dataset.id=id}}catch(err){error(err)}
+   const pager=host.querySelector('.refPager');pager.replaceChildren();pager.dataset.source=id
+   if(id)try{await referencePages(box,id,pager)}catch(err){error(err)}
   }
  },
  useReference(){
   const box=$('#refExcerpt'),length=box.selectionEnd-box.selectionStart
   if(!length||length>4000||!box.dataset.id)throw Error('请在参考书中选中 1–4000 字')
-  writing.explicitRef={id:box.dataset.id,start:box.selectionStart,length}
+  writing.explicitRef={id:box.dataset.id,page:+box.dataset.page,start:box.selectionStart,length}
   $('#explicitRef').innerHTML='本次引用 '+length+' 字 · '+esc($('#refSource').selectedOptions[0].textContent)+btn('clearReference','取消引用','x')
  },
  clearReference(){delete writing.explicitRef;$('#explicitRef').innerHTML=btn('pickReference','本次引用参考书片段','library')}
@@ -328,3 +344,21 @@ document.addEventListener('pointerdown',e=>{
  },520)
  for(const name of events)window.addEventListener(name,cancel,true)
 },true)
+
+async function referencePages(box,id,bar){
+ let index=0,serial=0
+ async function show(page){
+  const n=++serial
+  delete box.dataset.id;box.value=''
+  const r=await referenceCall('page',{id,page})
+  if(n!==serial||!box.isConnected||bar.dataset.source!==id)return
+  index=r.page
+  box.value=r.body;box.scrollTop=0;box.dataset.page=index;box.dataset.id=id
+  bar.innerHTML='<button type="button" '+(index?'':'disabled')+'>上一页</button><label>第 <input type="number" min="1" max="'+r.pages+'" value="'+(index+1)+'"> / '+r.pages+' 页</label><button type="button" '+(index+1<r.pages?'':'disabled')+'>下一页</button>'
+  bar.firstElementChild.onclick=()=>show(index-1).catch(error)
+  bar.lastElementChild.onclick=()=>show(index+1).catch(error)
+  bar.querySelector('input').onchange=e=>show(Math.max(0,Math.min(r.pages-1,Math.trunc(+e.target.value)-1))).catch(error)
+ }
+ bar.dataset.source=id
+ await show(0)
+}

@@ -78,3 +78,54 @@
 #left .libBar .specialEntry{flex:1}
 #tabPopup [data-op]:has(.lucide-trash-2){color:#c75443}
 @media(pointer:coarse){#tree .rankGroup button.rankGrip,#catalog .rankGrip{width:30px;height:42px}}
+
+/* Shared notices must retain one full line plus their padding, even in short dialogs. */
+#workspaceDialog .dialogNotice:not(:empty):not(:has(#error:empty)){
+ display:block;box-sizing:border-box;flex:none;min-height:68px;height:auto;max-height:clamp(88px,26dvh,210px);
+ padding-block:9px;overflow-y:auto;overflow-x:hidden
+}
+#workspaceDialog .dialogNotice #error:not(:empty),body>output:not([hidden]),.coNotice:not(:empty){
+ box-sizing:border-box;height:auto;min-height:48px;line-height:1.65;white-space:pre-wrap;
+ overflow-wrap:anywhere;word-break:normal;padding:11px 15px;flex-shrink:0
+}
+#workspaceDialog .dialogNotice #error:not(:empty){max-height:none;overflow:visible;position:static}
+#workspaceDialog :is(.agentWarning,.cloudFail,#cloudStatus,[role=status]):not(:empty){height:auto;line-height:1.6;min-height:1.6em;overflow-wrap:anywhere;flex-shrink:0}
+#workspaceDialog:has(.coReading){width:min(1250px,96vw)}
+.trialPage #trial:has(.coFeedback){max-width:1320px}
+.coReading{position:relative;min-width:0}
+.coReading:has(.coFeedback){display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,31%,385px);gap:18px;align-items:start}
+.coReading .coBody{display:block;width:100%;min-width:0;height:clamp(310px,61dvh,940px);resize:none}
+.coReading .coFeedback{margin:0;padding:0 14px 12px;max-height:clamp(310px,61dvh,940px);display:flex;flex-direction:column;overflow:auto}
+.coFeedback>*{flex-shrink:0}
+.coFeedback .coNotes{flex:1 1 auto;min-height:125px;overflow:auto;overscroll-behavior:contain}
+.coNotes article{border-top:1px solid var(--line);padding-bottom:8px}
+.coNotes article p{color:var(--ink);margin:6px 0}
+.coFeedback .coTop b{min-width:0}
+.coFeedback button{font-size:13px;padding:7px 9px}
+.coFeedback .coNote{margin:8px 0 0;min-height:74px;resize:vertical}
+.coFeedback blockquote,.coNotes button.coJump{display:block;text-align:left;max-height:90px;overflow:auto;background:var(--paper);border-left:3px solid var(--accent);white-space:pre-wrap;overflow-wrap:anywhere;width:100%;margin:0 0 8px;padding:8px}
+.coFeedback blockquote[hidden],.coMenu[hidden]{display:none}
+.coMenu{position:absolute;z-index:5;padding:5px;box-shadow:0 6px 24px #0002;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.coMenu button{display:block;width:100%;text-align:left;border:0}
+.coMenu button:first-child{font-weight:bold;color:var(--accent)}
+@media(max-width:800px){
+ .coReading:has(.coFeedback){grid-template-columns:minmax(0,1fr)}
+ .coReading .coBody{height:43dvh}
+ .coReading .coFeedback{max-height:none}
+ .coFeedback .coNotes{max-height:50dvh}
+}
+
+.refUpload,.refPager{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0}
+.refUpload>:first-child{flex:1 1 270px;min-width:0}
+.refPager label{display:flex;gap:5px;align-items:center}
+.refPager label input[type=number]{width:82px}
+#refPages{width:100%;max-height:60dvh;line-height:1.85}
+
+.chatControls small{flex:1;min-width:90px}
+.chatLoading{display:flex;align-items:center;gap:8px;min-width:0;color:var(--accent)}
+.chatLoading::before{content:"";flex:none;box-sizing:border-box;width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:chatSpin .8s linear infinite}
+@keyframes chatSpin{to{transform:rotate(360deg)}}
+#workspaceDialog :is(.chatControls,.authorBar) button[hidden]{display:none!important}
+.chatOutgoing{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tint);margin:8px 0 10px 12%;padding:10px 14px;border-radius:12px}
+.chatControls .pauseAgent{color:var(--accent);border:1px solid var(--line)}
+.chatOutgoing button{margin-left:8px;font-size:12px}

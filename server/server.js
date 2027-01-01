@@ -124,6 +124,7 @@ function start(dir='data'){
  return {save,get,all}
  }
  db.exec('create table if not exists ref_books(uid text,id text primary key,title text,body text)')
+ db.exec('CREATE TABLE IF NOT EXISTS ref_upload(uid TEXT,id TEXT,part INTEGER,total INTEGER,bytes BLOB,stamp INTEGER,PRIMARY KEY(uid,part))')
  const collaborate=require('./collab.cjs')(db,workspace,lowSpace)
  const audit=require('./audit.cjs')(db)
  const server=http.createServer((req,res)=>audit.context.run({},async()=>{
@@ -182,6 +183,39 @@ function start(dir='data'){
    if(p==='/api/reference'&&m==='POST'){
     if(!memberAccess())return denied()
     if(b.action==='list')return send(200,db.prepare('SELECT id,title,length(body) size FROM ref_books WHERE uid=? order by rowid desc').all(uid))
+    if(b.action==='upload'){
+     // Sequential one-MiB parts keep ordinary API and reverse proxy limits unchanged.
+     const size=1024*1024,limit=64*size
+     if(!Number.isSafeInteger(b.bytes)||b.bytes<1||b.bytes>limit||!Number.isSafeInteger(b.part)||b.part<0||b.part*size>=b.bytes||
+        typeof b.title!=='string'||!b.title.trim()||b.title.length>180||typeof b.chunk!=='string'||b.chunk.length>1398104||
+        typeof b.id!=='string'||!/^[a-f0-9-]{36}$/.test(b.id))return send(400,{error:'请上传有效的 UTF-8 文件，单本最大 64 MiB'})
+     if(lowSpace())return send(507,{error:'服务器空间不足'})
+     const bytes=Buffer.from(b.chunk,'base64')
+     if(bytes.length!==Math.min(size,b.bytes-b.part*size))return send(400,{error:'文件分块不完整'})
+     db.prepare('delete from ref_upload where stamp<?').run(Date.now()-3600000)
+     if(b.part===0)db.prepare('delete from ref_upload where uid=?').run(uid)
+     const n=db.prepare('select count(*) n from ref_upload where uid=? and id=? and total=?').get(uid,b.id,b.bytes).n
+     if(n!==b.part)return send(409,{error:'上传已中断或有其他文件正在导入，请重新选择文件'})
+     db.prepare('insert into ref_upload values(?,?,?,?,?,?)').run(uid,b.id,b.part,b.bytes,bytes,Date.now())
+     if((b.part+1)*size<b.bytes)return send(200,{next:b.part+1})
+     try{
+      const raw=Buffer.allocUnsafe(b.bytes)
+      for(const row of db.prepare('select part,bytes from ref_upload where uid=? order by part').iterate(uid))raw.set(row.bytes,row.part*size)
+      let text
+      try{text=new TextDecoder('utf-8',{fatal:true}).decode(raw)}catch{return send(400,{error:'请先将文件另存为 UTF-8 编码'})}
+      if(!text.trim()||text.includes('\0'))return send(400,{error:'文件为空或包含非文本数据'})
+      const id=crypto.randomUUID()
+      db.prepare('insert into ref_books values(?,?,?,?)').run(uid,id,b.title.trim(),text.replace(/\r\n?/g,'\n'))
+      return send(200,{id})
+     }finally{db.prepare('delete from ref_upload where uid=?').run(uid)}
+    }
+    if(b.action==='page'){
+     const page=Number(b.page),size=30000
+     if(!Number.isSafeInteger(page)||page<0||page>2500)return denied()
+     const item=db.prepare('select title,length(body) total,substr(body,?,?) body from ref_books where uid=? and id=?').get(page*size+1,size+4000,uid,b.id)
+     if(!item||page*size>=item.total)return denied()
+     return send(200,{...item,page,pages:Math.ceil(item.total/size)})
+    }
     if(b.action==='add'){
      if(typeof b.title!=='string'||!b.title.trim()||b.title.length>180||typeof b.text!=='string'||!b.text.trim()||lowSpace())return send(400,{error:'请检查文件和书名'})
      const id=crypto.randomUUID()
@@ -450,7 +484,9 @@ function start(dir='data'){
      if(!memberAccess())return denied()
      const r=b.reference
      if(!Number.isInteger(r.start)||r.start<0||!Number.isInteger(r.length)||r.length<1||r.length>4000)return denied()
-     const ref=db.prepare('select title,body from ref_books where uid=? and id=?').get(uid,r.id)
+     if(r.page!==undefined&&(!Number.isInteger(r.page)||r.page<0||r.page>2500))return denied()
+     const ref=r.page===undefined?db.prepare('select title,body from ref_books where uid=? and id=?').get(uid,r.id):
+      db.prepare('select title,substr(body,?,34000) body from ref_books where uid=? and id=?').get(r.page*30000+1,uid,r.id)
      if(!ref)return denied()
      b.referenceText=ref.title+'\n'+ref.body.slice(r.start,r.start+r.length)
     }else delete b.referenceText

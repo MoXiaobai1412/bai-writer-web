@@ -31,7 +31,7 @@
   const changed=()=>!!currentDoc&&(q('.coBody')?.value!==currentDoc.text||q('.coNote')?.value.trim())
   const leave=()=>!changed()||confirm('还有未保存的编辑或反馈，确定放弃？')
   const warn=e=>{if(host.isConnected&&changed()){e.preventDefault();e.returnValue=true}}
-  const cleanup=()=>{clearTimeout(expiry);window.removeEventListener('beforeunload',warn);if(!guest){dialog.removeEventListener('cancel',guard);dialog.removeEventListener('click',guard,true)}}
+  const cleanup=()=>{stop();clearTimeout(expiry);window.removeEventListener('beforeunload',warn);if(!guest){dialog.removeEventListener('cancel',guard);dialog.removeEventListener('click',guard,true)}}
   function guard(e){
    if(!host.isConnected){cleanup();return}
    if(e.type==='cancel'||e.target.closest?.('[data-a="close"]')){
@@ -39,7 +39,7 @@
    }
   }
   function expire(){
-   if(!host.isConnected)return cleanup()
+   if(!host.isConnected||!guest&&!dialog.open)return cleanup()
    if(Date.now()>=grant.expires){
     if(!changed()){host.innerHTML=empty('分享已到期，请向作者申请新的邀请。');cleanup()}
     else q('.coNotice').textContent='分享已到期，请复制未提交的内容。'
@@ -49,10 +49,76 @@
    <h2>${escape(grant.title)}</h2>${message}
    ${list.length?`<div class="coTop coNav">${button('prev','上一篇')}<select aria-label="阅读目录" class="coSelect">${list.map(x=>option(x.id,x.type+' · '+x.title)).join('')}</select>${button('next','下一篇')}</div>
    <div class="coTextHost"></div>`:empty('作者已移除分享的文稿')}`
+  let polling,board=[],editing=null,seq=0
+  function stop(){clearTimeout(polling);seq++}
+  function selection(){
+   const t=q('.coBody'),pos=t.selectionStart,part=t.value.slice(pos,t.selectionEnd)
+   if(!part||part.length>600)throw Error('请先选中 1–600 字原文')
+   return {pos,part}
+  }
+  function quote(){
+   if(editing)throw Error('请先保存修改或取消编辑')
+   const {pos,part}=selection(),el=q('.coFeedback blockquote')
+   el.textContent=part;el.dataset.pos=pos;el.hidden=false
+   q('.coNote').focus()
+  }
+  function reset(){
+   editing=null
+   q('.coNote').value=''
+   q('[data-co=submit]').textContent='发送批注'
+   q('.coFeedback blockquote').hidden=true
+   q('.coFeedback blockquote').textContent=''
+  }
+  const entry=id=>board?.find(r=>r.id===+id)
+  function position(t,r){
+   if(Number.isInteger(r.pos)&&t.value.startsWith(r.quote,r.pos))return r.pos
+   const i=t.value.indexOf(r.quote)
+   return i===t.value.lastIndexOf(r.quote)?i:-1
+  }
+  async function refresh(){
+   stop()
+   const n=seq,x=currentDoc
+   if(!x||!host.isConnected||!guest&&!dialog.open||!q('.coNotes'))return
+   try{
+    if(document.hidden)return
+    const res=await request({action:'notes',doc:x.id})
+    if(seq!==n||!host.isConnected||!q('.coNotes'))return
+    q('.coSync').textContent=(res.rev!==x.rev?'正文有更新，请刷新':res.more?'最近 200 条':'已同步 · '+res.items.length+' 条')
+    if(JSON.stringify(res.items)===JSON.stringify(board))return
+    board=res.items
+    const list=q('.coNotes'),top=list.scrollTop
+    list.innerHTML=board.map(r=>'<article><div class="coTop"><small>'+date(r.stamp)+'</small><b>'+(r.done?'已处理':'待处理')+'</b></div>'+
+     (r.quote?'<button class="coJump" data-co="jump" data-key="'+r.id+'">'+escape(r.quote)+'</button>':'')+
+     '<p>'+escape(r.note)+'</p>'+button('revise','编辑',r.id)+button('remove','删除',r.id,'coDanger')+'</article>').join('')||empty('选中左侧文字后右键添加批注，也可填写整篇反馈。')
+    list.scrollTop=top
+    if(editing&&!entry(editing.id)){reset();notify('这条批注已被删除')}
+   }catch(err){
+    if(n!==seq||!host.isConnected||!q('.coSync'))return
+    if(err.status===403){stop();board=[];q('.coNotes').replaceChildren();q('.coSync').textContent=err.message;return}
+    q('.coSync').textContent=err.message+' · 正在重试'
+   }finally{if(n===seq)polling=setTimeout(refresh,2200)}
+  }
+  function bindNotes(){
+   board=null;editing=null
+   const t=q('.coBody'),menu=q('.coMenu')
+   t.oncontextmenu=e=>{
+    if(t.selectionEnd===t.selectionStart)return
+    e.preventDefault()
+    const bounds=q('.coReading').getBoundingClientRect()
+    menu.hidden=false
+    menu.style.left=Math.max(0,Math.min(e.clientX-bounds.left,bounds.width-menu.offsetWidth))+'px'
+    menu.style.top=Math.max(0,Math.min(e.clientY-bounds.top,t.offsetHeight-menu.offsetHeight))+'px'
+   }
+   menu.onmousedown=e=>e.preventDefault()
+   menu.onclick=()=>menu.hidden=true
+   q('.coTextHost').onpointerdown=e=>{if(!menu.contains(e.target))menu.hidden=true}
+   t.onkeydown=e=>{if(e.key==='Escape')menu.hidden=true}
+   refresh()
+  }
   async function read(id){
    if(!id)return
    if(!leave()){q('.coSelect').value=currentDoc.id;return}
-   const n=++serial
+   stop();const n=++serial
    q('.coTextHost').innerHTML=empty('正在读取…');currentDoc=null
    const x=await request({action:'read',doc:id})
    if(n!==serial||!host.isConnected)return
@@ -62,13 +128,16 @@
    q('[data-co=prev]').hidden=index===0;q('[data-co=next]').hidden=index===list.length-1
    q('.coBadge').textContent=roles[x.role]
    q('.coTextHost').innerHTML=`<div class="coTop"><h3>${escape(x.title)}</h3>${button('reload','刷新')}${edit?button('save','保存正文','','coMain'):''}</div>
-   <textarea class="coBody" aria-label="分享正文" spellcheck="false" ${edit?'':'readonly'}></textarea>
-   ${x.role==='read'?'':`<div class="coFeedback"><div class="coTop"><b>给作者的反馈</b>${button('quote','引用选段')}${button('clear','取消引用')}</div>
+   <div class="coReading"><textarea class="coBody" aria-label="分享正文" spellcheck="false" ${edit?'':'readonly'}></textarea>
+   ${x.role==='read'?'':`<div class="coMenu" hidden>${button('quote','添加批注')}${button('copySelection','复制选段')}</div>
+   <section class="coFeedback"><div class="coTop"><b>我的批注</b><small class="coSync" role="status">同步中…</small></div>
    <blockquote hidden></blockquote>
    ${guest?'<input class="coNickname" maxlength="24" placeholder="昵称（选填，作者可见）">':''}
-   <textarea class="coNote" rows="3" maxlength="2000" placeholder="选中上文后点击引用选段，也可以直接写整篇反馈"></textarea>
-   ${button('submit','发送反馈','','coMain')}</div>`}`
+   <textarea class="coNote" rows="3" maxlength="2000" placeholder="选中文字后右键批注，或写整篇反馈"></textarea>
+   <div class="coTop">${button('quote','引用选段')}${button('clear','取消')}${button('submit','发送批注','','coMain')}</div>
+   <div class="coNotes"></div></section>`}</div>`
    q('.coBody').value=x.text
+   if(x.role!=='read')bindNotes()
    if(q('.coNickname'))q('.coNickname').value=host.dataset.nickname||''
   }
   const notify=text=>{q('.coNotice').textContent=text;q('.coNotice').scrollIntoView({block:'nearest'})}
@@ -77,22 +146,42 @@
    prev:()=>read(list[list.findIndex(x=>x.id===currentDoc?.id)-1]?.id),
    next:()=>read(list[list.findIndex(x=>x.id===currentDoc?.id)+1]?.id),
    reload:()=>read(currentDoc.id),
-   quote(){
-    const t=q('.coBody'),part=t.value.slice(t.selectionStart,t.selectionEnd)
-    if(!part||part.length>600)throw Error('请先选中 1–600 字原文')
-    q('blockquote').textContent=part;q('blockquote').hidden=false
+   quote,
+   async copySelection(){await navigator.clipboard.writeText(selection().part)},
+   clear(){if(editing)return reset();q('.coFeedback blockquote').hidden=true;q('.coFeedback blockquote').textContent=''},
+   jump(id){
+    const r=entry(id),t=q('.coBody'),i=position(t,r)
+    if(i<0)throw Error('原文已变动，无法准确定位')
+    t.focus();t.setSelectionRange(i,i+r.quote.length)
+    t.scrollTop=t.scrollHeight*i/Math.max(1,t.value.length)-t.clientHeight/3
    },
-   clear(){q('blockquote').hidden=true;q('blockquote').textContent=''},
+   revise(id){
+    if(q('.coNote').value.trim()&&!confirm('放弃尚未提交的输入？'))return
+    editing=entry(id)
+    const el=q('.coFeedback blockquote')
+    el.textContent=editing.quote;el.hidden=!editing.quote
+    q('.coNote').value=editing.note;q('.coNote').focus()
+    q('[data-co=submit]').textContent='保存修改'
+   },
+   async remove(id){
+    const r=entry(id),x=currentDoc
+    if(!confirm('删除后作者也将无法查看这条批注，确定删除？'))return
+    await request({action:'removeNote',doc:x.id,event:r.id,version:r.version})
+    if(x!==currentDoc)return
+    if(editing?.id===r.id)reset()
+    await refresh()
+   },
    async submit(){
-    const x=currentDoc,note=q('.coNote').value.trim()
+    const x=currentDoc,note=q('.coNote').value.trim(),el=q('.coFeedback blockquote'),old=editing
     if(!note)throw Error('请填写反馈')
     if(x.text!==q('.coBody').value)throw Error('请先保存正文，再提交批注')
     host.dataset.nickname=q('.coNickname')?.value||''
-    await request({action:'comment',doc:x.id,rev:x.rev,quote:q('blockquote').textContent,note,nickname:host.dataset.nickname})
+    await request(old?{action:'updateNote',doc:x.id,event:old.id,version:old.version,note}:
+     {action:'comment',doc:x.id,rev:x.rev,quote:el.textContent,pos:Number(el.dataset.pos),note,nickname:host.dataset.nickname})
     if(x!==currentDoc)return
-    if(q('.coNote').value.trim()===note)q('.coNote').value=''
-    q('blockquote').hidden=true;q('blockquote').textContent=''
-    notify('已发送给作者')
+    if(q('.coNote').value.trim()===note&&editing===old)reset()
+    await refresh()
+    if(x===currentDoc)notify('已发送给作者')
    },
    async save(){
     const x=currentDoc,text=q('.coBody').value
@@ -110,11 +199,17 @@
  }
  if(guest){
   const token=location.hash.slice(1)
+  let readerKey=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('')
+  try{
+   const key='bai-writer:reader'
+   if(/^[a-f0-9]{64}$/.test(localStorage.getItem(key)))readerKey=localStorage.getItem(key)
+   else localStorage.setItem(key,readerKey)
+  }catch{}
   const request=async payload=>{
    if(!/^[0-9a-f]{64}$/.test(token))throw Error('请打开作者提供的完整试读链接')
-   const res=await fetch('/api/trial',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,token}),credentials:'omit',redirect:'error',cache:'no-store'})
+   const res=await fetch('/api/trial',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,token,reader:readerKey}),credentials:'omit',redirect:'error',cache:'no-store'})
    const j=await res.json()
-   if(!res.ok)throw Error(j.error||'暂时无法访问')
+   if(!res.ok)throw Object.assign(Error(j.error||'暂时无法访问'),{status:res.status})
    return j
   }
   reader(guest,request).catch(err=>guest.innerHTML=empty(err.message))
@@ -131,7 +226,7 @@
   const request=(action,params={})=>call({action,book:work?.id,...params})
   const tabs=[['create','发起分享'],['list','管理权限'],['events','反馈与修改'],['inbox','收到的邀请']]
   const allDocs=work?docs():[],cs=work?chapters():[],refs=allDocs.filter(isRef)
-  const records=page==='create'?[]:await request(page,{before})
+  let renderEvents,records=page==='create'?[]:await request(page,{before})
   if(ticket!==attempt)return
   const row=(head,caption,body,actions)=>`<div class="coCard"><div class="coTop"><b>${escape(head)}</b><small>${escape(caption)}</small></div>${body}<div class="coTop">${actions}</div></div>`
   let content=''
@@ -158,11 +253,12 @@
      state==='生效中'?'<select aria-label="变更权限">'+rolesList(g.role,!!g.name)+'</select>'+button('role','更新权限',g.id)+button('revoke','撤销',g.id,'coDanger'):'')
    }).join('')||empty('还没有发起分享。')
   }else{
-   content='<div class="coTop"><select id="coKind" aria-label="筛选反馈"><option value="">全部记录</option><option value="edit">正文修改</option><option value="comment">读者反馈</option><option value="todo">待处理反馈</option></select><select id="coActor" aria-label="筛选协作者"><option value="">本页所有人</option>'+[...new Set(records.map(r=>r.actor))].map(a=>option(a,a)).join('')+'</select></div>'+
+   renderEvents=()=>'<div class="coTop"><select id="coKind" aria-label="筛选反馈"><option value="">全部记录</option><option value="edit">正文修改</option><option value="comment">读者反馈</option><option value="todo">待处理反馈</option></select><select id="coActor" aria-label="筛选协作者"><option value="">本页所有人</option>'+[...new Set(records.map(r=>r.actor))].map(a=>option(a,a)).join('')+'</select></div>'+
     (records.map(r=>`<div data-event="${r.id}">${row((r.guest?'访客 · ':'账号 · ')+r.actor+' ／ '+r.title,date(r.stamp),
      (r.guest?'<small>来自 '+escape(r.label)+' · 昵称未经验证</small>':'')+(r.quote?'<blockquote>'+escape(r.quote)+'</blockquote>':'')+'<p>'+escape(r.kind==='edit'?'修改了正文':r.note)+'</p>',
      (r.kind==='edit'?button('diff','查看差异',r.id,'coMain'):button('resolve',r.done?'已处理 · 撤回':'标为已处理',r.id))+button('locate','定位原文',r.id))}</div>`).join('')||empty('还没有反馈或修改。'))+
     (records.length===60?button('older','更早记录',records.at(-1).id):'')
+   content=renderEvents()
   }
   modal('协作与试读',`<div class="co" id="coHub">
    <div class="coTabs">${tabs.filter(([id])=>work||id==='inbox').map(([id,label])=>button('page',label,id,id===page?'coSelected':'')).join('')}</div>
@@ -216,7 +312,8 @@
     if(!data.get(r.doc)||data.get(r.doc).deleted)throw Error('原文已删除')
     dialog.close();await switchDoc(r.doc)
     if(r.quote&&!isRef(current)){
-     const pos=body.value.indexOf(r.quote)
+     const i=body.value.indexOf(r.quote)
+     const pos=Number.isInteger(r.pos)&&body.value.startsWith(r.quote,r.pos)?r.pos:i===body.value.lastIndexOf(r.quote)?i:-1
      if(pos<0)return toast('原文已修改，可在反馈中查看旧引文')
      body.focus();body.setSelectionRange(pos,pos+r.quote.length)
      body.scrollTop=body.scrollHeight*pos/Math.max(1,body.value.length)
@@ -243,7 +340,27 @@
    mode();count()
   }
   if(page==='events'){
-   q('#coActor').onchange=q('#coKind').onchange=()=>{
+   const watch=async()=>{
+    const active=()=>host.isConnected&&dialog.open&&ticket===attempt
+    if(!active())return
+    try{
+     if(document.hidden)return
+     const next=await request('events',{before})
+     if(!active())return
+     if(JSON.stringify(next)===JSON.stringify(records)){if(q('.coNotice').textContent.startsWith('反馈同步中断'))q('.coNotice').textContent='';return}
+     const actor=q('#coActor').value,kind=q('#coKind').value,scroll=dialog.querySelector('.dialogContent'),y=scroll.scrollTop
+     records=next
+     q('.coContent').innerHTML=renderEvents()
+     if(records.some(r=>r.actor===actor))q('#coActor').value=actor
+     q('#coKind').value=kind
+     filter();scroll.scrollTop=y
+     q('.coNotice').textContent=''
+    }catch{if(active())q('.coNotice').textContent='反馈同步中断，正在重试'}
+    finally{if(active())setTimeout(watch,2200)}
+   }
+   setTimeout(watch,2200)
+   q('.coContent').onchange=filter
+   function filter(){
     const a=q('#coActor').value,k=q('#coKind').value
     host.querySelectorAll('[data-event]').forEach(el=>{
      const r=event(el.dataset.event)
