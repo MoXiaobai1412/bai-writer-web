@@ -80,7 +80,23 @@ async function* events(r){
  }
  yield (buf+decoder.decode()).trim()
 }
-async function complete({base,custom=false,key,model,messages,signal,streaming=false,emit,reasoning='auto'}){
+async function complete(options){
+ const {recordAI,stage,signal}=options
+ if(!recordAI)return generate(options)
+ const start=Date.now()
+ let result,code=200
+ try{
+  result=await generate(options)
+  return result
+ }catch(err){
+  code=signal?.aborted?(signal.reason?.name==='TimeoutError'?504:499):502
+  throw err
+ }finally{
+  const input=options.messages.reduce((n,m)=>n+String(m.content||'').length,0)
+  recordAI(stage,code,Date.now()-start,input,result?.output?.length||0)
+ }
+}
+async function generate({base,custom=false,key,model,messages,signal,streaming=false,emit,reasoning='auto'}){
  const call=body=>(custom?require('./modelhub.cjs').request:fetch)(base.replace(/\/+$/,'')+'/chat/completions',{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},signal,redirect:'error',method:'POST',body:JSON.stringify(body)})
   let options=thinkingOptions(base,model,reasoning),stream=streaming,r
   let status=options?'requested':'default'
@@ -134,7 +150,7 @@ async function complete({base,custom=false,key,model,messages,signal,streaming=f
 
  return {output:output.trim(),warning,reasoning:status}
 }
-async function run({res,send,base,custom=false,key,model,b,get,mode,reasoning}){
+async function run({res,send,recordAI,base,custom=false,key,model,b,get,mode,reasoning}){
  const abort=new AbortController()
  const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(150000)])
  res.on('close',()=>abort.abort())
@@ -161,7 +177,7 @@ async function run({res,send,base,custom=false,key,model,b,get,mode,reasoning}){
    opened=true;emit({status:'connecting'})
    heartbeat=setInterval(()=>emit({status:'pending'}),15000)
   }
-  const result=await complete({base,custom,key,model,messages:payload.messages,signal,streaming,emit,reasoning})
+  const result=await complete({base,custom,key,model,recordAI,messages:payload.messages,signal,streaming,emit,reasoning})
   if(!opened)return send(200,result)
   emit({done:true,warning:result.warning,reasoning:result.reasoning});res.end()
  }catch(e){

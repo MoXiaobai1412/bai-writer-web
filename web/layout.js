@@ -153,6 +153,7 @@ function settingsGroups(){
   ]],
   ['数据与设备',[
    ...(['owner','full'].includes(info.scope)?[
+    ['activityLog','操作日志','scroll-text','人为操作、AI 请求、API 操作与保留时间'],
     ...(info.name?[['accountPanel','账号与密码','user-round','更改登录账号、密码或生成一次性恢复脚本']]:[]),
     ['movePanel','跨账号数据迁移','archive','导出 ZIP 或从其他站点导入作品、资料和设置']
    ]:[]),
@@ -245,3 +246,61 @@ Object.assign(deskActions,{
  settingsPrivacy(){modal('隐私与设备',privacyPage())}
 })
 
+
+deskActions.activityLog=async()=>{
+ const kinds={human:'人为操作',ai:'AI 请求',api:'API 操作'}
+ modal('操作日志','<div id="activity"><div class="activityTabs">'+Object.entries(kinds).map(([k,t])=>'<button type="button" data-kind="'+k+'">'+t+'</button>').join('')+'</div>'+
+ '<div class="activityTools"><input type="search" id="logQuery" maxlength="80" placeholder="搜索操作、来源、模型或接口" aria-label="搜索日志"><label><input type="checkbox" id="logFailed"> 仅异常</label><button id="logRefresh">'+icon('refresh-cw')+'刷新</button></div>'+
+ '<div class="activityPolicy"><label>保留 <input type="number" id="logDays" min="0" max="3650" step="1" aria-label="保留天数"> 天</label><button id="logSave">保存设置</button><button id="logClear">清空本类</button></div>'+
+ '<p id="logHint"></p><div id="logRows" aria-live="polite"></div><button id="logMore" hidden>加载更早记录</button></div>')
+ const root=$('#activity'),q=s=>root.querySelector(s)
+ let kind='human',ticket=0,last,retention,timer
+ const rows=q('#logRows'),more=q('#logMore'),input=q('#logDays'),query=q('#logQuery')
+ const control=[q('#logSave'),q('#logClear'),input]
+ const hints={
+  human:'记录登录、保存、移动和设置变更等服务器操作。纯本地操作和后台读取不记录。',
+  ai:'按模型调用记录。输入输出为字符数，仅供估算。记录调用结果，不代表已采纳或入库。',
+  api:'记录外部密钥与 Skill 的操作。来源仅显示密钥编号的前 8 位。'
+ }
+ function row(r){
+  const label=r.code===499?'已取消':r.code===504?'超时':r.code>=400?'失败':r.code===202?'待处理':'成功'
+  const target=data.get(r.doc)?.title
+  return '<article><div><b>'+esc(r.label)+'</b>'+(target?' · '+esc(target):'')+'<small>'+esc(r.actor)+' · '+esc(r.detail)+'</small></div><span class="logResult '+(r.code>=400?'logFailure':'')+'">'+label+' '+r.code+'</span><time>'+esc(new Date(r.stamp).toLocaleString('zh-CN',{hour12:false}))+'<small>'+r.ms+' ms</small></time></article>'
+ }
+ async function load(action='list',append=false){
+  const n=++ticket
+  clearTimeout(timer)
+  control.forEach(el=>el.disabled=true)
+  more.disabled=true
+  if(!append){rows.textContent='正在读取…';more.hidden=true}
+  root.querySelectorAll('[data-kind]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.kind===kind))
+  q('#logHint').textContent=hints[kind]+' 仅影响本类日志。0 天表示关闭并删除已有记录，最多保留 3650 天。'
+  try{
+   const result=await api('logs','POST',{action,kind,before:append?last:undefined,days:input.valueAsNumber,confirm:action==='clear',failed:q('#logFailed').checked,search:query.value})
+   if(n!==ticket||!root.isConnected)return
+   if(action!=='list'||retention==null)input.value=result.days
+   retention=result.days
+   if(!append)rows.replaceChildren()
+   rows.insertAdjacentHTML('beforeend',result.rows.map(row).join(''))
+   if(!rows.children.length)rows.textContent=result.days?'暂无匹配记录':'本类日志已关闭'
+   last=result.rows.at(-1)?.id;more.hidden=!result.more
+   if(action!=='list')toast(action==='clear'?'已清空'+kinds[kind]:'已更新'+kinds[kind]+'保留时间')
+  }catch(err){if(n===ticket&&root.isConnected)rows.textContent=err.message}
+  finally{if(n===ticket){control.forEach(el=>el.disabled=false);more.disabled=false}}
+ }
+ root.querySelectorAll('[data-kind]').forEach(el=>el.onclick=()=>{
+  if(kind===el.dataset.kind)return
+  kind=el.dataset.kind;query.value='';input.value='';retention=null;load()
+ })
+ query.oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>load(),300)}
+ q('#logFailed').onchange=q('#logRefresh').onclick=()=>load()
+ more.onclick=()=>load('list',true)
+ q('#logSave').onclick=()=>{
+  const d=input.valueAsNumber
+  if(!Number.isInteger(d)||d<0||d>3650)return toast('请输入 0–3650 之间的整数',true)
+  if(d<retention&&!confirm(d?'将立即删除超过 '+d+' 天的「'+kinds[kind]+'」日志，确定继续？':'确定停止记录并清空「'+kinds[kind]+'」？'))return
+  load('policy')
+ }
+ q('#logClear').onclick=()=>{if(confirm('清空全部「'+kinds[kind]+'」日志？此操作不可撤销，不影响作品历史和备份。'))load('clear')}
+ await load()
+}

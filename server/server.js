@@ -27,6 +27,7 @@ function start(dir='data'){
   const key=token()
   db.prepare('insert into keys values(?,?,?,?,?)').run(crypto.randomUUID(),name+' · '+new Date().toISOString().slice(0,16).replace('T',' ')+' UTC',scope,hash(key),uid)
   if(scope==='full'&&['Android 设备','桌面设备'].includes(name))db.prepare('insert into native_sessions values(?)').run(hash(key))
+  if(scope==='owner'||['Android 设备','桌面设备'].includes(name))activity.write(uid,'human','登录',scope==='owner'?'网页':name)
   return key
  }
  function issue(uid,name){
@@ -75,6 +76,7 @@ function start(dir='data'){
    if(!g||g.uid||g.until<=Date.now())return send(410,{error:'链接已过期或已使用，请重新发起绑定'})
    if(!['read','write','full'].includes(b.scope))return send(400,{error:'请选择有效权限'})
    Object.assign(g,{uid:u.uid,scope:b.scope})
+   activity.write(u.uid,'human','授权 Skill','网页')
    return send(200,{approved:true})
   }
   if(b.device)return send(200,{key:session(u.uid,b.mobile?'Android 设备':'桌面设备','full')})
@@ -127,6 +129,7 @@ function start(dir='data'){
  db.exec('CREATE TABLE IF NOT EXISTS ref_upload(uid TEXT,id TEXT,part INTEGER,total INTEGER,bytes BLOB,stamp INTEGER,PRIMARY KEY(uid,part))')
  const collaborate=require('./collab.cjs')(db,workspace,lowSpace)
  const audit=require('./audit.cjs')(db)
+ const activity=require('./activity.cjs')(db)
  const server=http.createServer((req,res)=>audit.context.run({},async()=>{
   const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json;charset=utf-8'});res.end(JSON.stringify(data))}
   try{
@@ -166,9 +169,14 @@ function start(dir='data'){
    for await(const c of req){if((size+=c.length)>(authRoute?4096:guest?32000:8*1024*1024))return send(413,{error:'单条资源上限 8 MiB'});chunks.push(c)}
    const b=JSON.parse(Buffer.concat(chunks).toString()||'{}')
    if((m==='PUT'||p==='/api/register')&&lowSpace())return send(507,{error:'服务器空间不足，请联系管理员'})
-   const who=db.prepare('select name from keys where digest=?').get(digest)?.name||'本机'
+   const identity=db.prepare('select id,name from keys where digest=?').get(digest)
+   const who=identity?.name||'本机'
    const source=who.split(' · ')[0]
    audit.context.getStore().source=(['/api/jobs','/api/library-chat','/api/ideas'].includes(p)?'AI · ':p==='/api/collab'?'协作 · '+(db.prepare('select name from users where uid=?').get(account?.uid||'')?.name||'')+' · ':'')+source
+   const native=account?.scope==='full'&&db.prepare('select 1 from native_sessions where digest=?').get(digest)
+   const internal=account?.scope==='owner'||!!native
+   const actor=internal?(native?(who.startsWith('Android')?'Android':'Windows'):identity?'网页':'本机管理员'):'密钥 '+(identity?.id||'').slice(0,8)
+   const tracked=account&&!authRoute&&!guest?activity.track(account.uid,actor,!internal,res,p,m,b,audit.context.getStore()):null
    if(guest||m==='POST'&&p==='/api/collab'){
     const session=guest?null:db.prepare('select scope,uid from keys where digest=?').get(digest)
     return collaborate({account:digest===owner?account:session,digest,b,guest,send})
@@ -179,7 +187,8 @@ function start(dir='data'){
     return send(200,{service:'小白写作',skill:'bai-writer',scope,canWrite:['owner','write','full'].includes(scope),clientSha256:hash(fs.readFileSync(__dirname+'/../skills/bai-writer/client.py')),skillSha256:hash(fs.readFileSync(__dirname+'/../skills/bai-writer/SKILL.md'))})
    }
    const name=db.prepare('select name from users where uid=?').get(uid)?.name
-   const memberAccess=()=>scope==='owner'||scope==='full'&&db.prepare('select 1 from native_sessions where digest=?').get(digest)
+   const memberAccess=()=>internal
+   if(p==='/api/logs'&&m==='POST')return internal?activity.api(uid,b,send):denied()
    if(p==='/api/reference'&&m==='POST'){
     if(!memberAccess())return denied()
     if(b.action==='list')return send(200,db.prepare('SELECT id,title,length(body) size FROM ref_books WHERE uid=? order by rowid desc').all(uid))
@@ -396,13 +405,13 @@ function start(dir='data'){
         if(final)states.capture(uid,{get,all},doc,'AI 更新后')
         db.exec('RELEASE chapter_update')
        }catch(e){db.exec('ROLLBACK TO chapter_update; RELEASE chapter_update');throw e}
-      },getConfig:()=>profiles.config(profiles.active(uid))})
+      },getConfig:()=>tracked(profiles.config(profiles.active(uid)))})
     }
     return x
    }
    if(['/api/guide','/api/jobs','/api/library-chat','/api/extract','/api/scene','/api/ideas'].includes(p)){
     if(!['owner','full'].includes(scope))return denied()
-    const config=profiles.config(cfg)
+    const config=tracked(profiles.config(cfg))
     const cancel=new AbortController()
     res.on('close',()=>{if(!res.writableEnded)cancel.abort()})
     return await workflow({uid,signal:cancel.signal,ws:{get,all,save:saveWithStates},types,config,m,url,b,send})
@@ -411,7 +420,7 @@ function start(dir='data'){
     if(!['owner','full'].includes(scope))return denied()
     try{
      if(p==='/api/model/preview'&&m==='POST'){
-      const config=profiles.prepare(uid,b,true)
+      const config=tracked(profiles.prepare(uid,b,true))
       return await ai.run({res,send,...config,b:{action:'连接测试'},get,mode:b.mode==='list'?'list':'test'})
      }
      if(p==='/api/model'){
@@ -466,6 +475,7 @@ function start(dir='data'){
      if(!['owner','write','full'].includes(scope))return denied()
      if(b.rev!==(old?.rev||0))return send(409,{error:'版本冲突',current:old})
      if(old&&(old.type!==b.type||old.book!==(b.book||'')))return send(400,{error:'不能变更资源类别或所属作品'})
+     if(old?.deleted&&!b.deleted)audit.context.getStore().operation='从回收站恢复'
      if(scope==='write'&&b.type==='作品'&&!!b.meta?.autoStates!==!!old?.meta.autoStates)return denied()
      if(moderated){
       const root=get(b.type==='作品'?id:b.book)
@@ -478,7 +488,7 @@ function start(dir='data'){
    }
    if(p==='/api/ai'&&m==='POST'){
     if(!['owner','ai','full'].includes(scope))return denied()
-    const config=profiles.config(cfg)
+    const config=tracked(profiles.config(cfg))
     if(!config.key)return send(503,{error:'请在设置 → 云端 AI 配置中填写 API Key'})
     if(b.reference){
      if(!memberAccess())return denied()
@@ -495,7 +505,7 @@ function start(dir='data'){
    send(404,{error:'资源不存在'})
   }catch(e){send(e instanceof SyntaxError||e instanceof TypeError?400:500,{error:'请求失败，请检查输入或服务端连接'})}
  }))
- server.on('close',()=>{schedule.close();clearInterval(archive.timer);db.close()})
+ server.on('close',()=>{schedule.close();clearInterval(archive.timer);clearInterval(activity.timer);db.close()})
  return server
 }
 module.exports=start

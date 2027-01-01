@@ -778,7 +778,41 @@ async function authorizeSkill(el){
   modal('已授权 · '+skillChallenge.slice(-8),'<p>请返回 Agent 查看绑定结果。可在网页设置的 API 密钥管理中撤销授权。</p><a href="/">返回小白写作</a>',true)
  }finally{el.disabled=false}
 }
-window.addEventListener('DOMContentLoaded',()=>{if(recoverySecret)return resetPage();if(skillChallenge)return browserGrant();if(key)connect().catch(e=>{login();error(e)});else login()})
+function startupFailure(message,allowLogin){
+ const retry=document.createElement('button')
+ retry.textContent='重新加载'
+ retry.onclick=()=>location.reload()
+ const p=document.createElement('p')
+ p.textContent=message
+ dialog.replaceChildren(p,retry)
+ if(allowLogin){
+  const other=document.createElement('button')
+  other.textContent='切换账号';other.onclick=()=>login()
+  dialog.append(other)
+ }
+ dialog.oncancel=e=>e.preventDefault()
+ if(!dialog.open)dialog.showModal()
+}
+window.addEventListener('DOMContentLoaded',()=>{
+ if(typeof renderExtraPanes!=='function'||typeof rankList!=='function'||typeof renderDock!=='function'||typeof lucide==='undefined'){
+  try{
+   if(!sessionStorage.startupRetry){
+    sessionStorage.startupRetry='1'
+    setTimeout(()=>location.reload(),1500)
+    return
+   }
+  }catch{}
+  return startupFailure('写作组件未加载完整，请检查网络后重试。登录信息已保留。')
+ }
+ try{sessionStorage.removeItem('startupRetry')}catch{}
+ if(recoverySecret)return resetPage()
+ if(skillChallenge)return browserGrant()
+ if(!key)return login()
+ connect().catch(e=>{
+  if(e.status===401){login();error(e)}
+  else startupFailure('工作台加载失败，登录信息已保留。'+e.message,true)
+ })
+})
 setInterval(poll,3500)
 window.ononline=()=>flush().catch(error)
 

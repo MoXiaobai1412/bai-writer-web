@@ -129,3 +129,20 @@
 .chatOutgoing{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tint);margin:8px 0 10px 12%;padding:10px 14px;border-radius:12px}
 .chatControls .pauseAgent{color:var(--accent);border:1px solid var(--line)}
 .chatOutgoing button{margin-left:8px;font-size:12px}
+
+#activity .activityTabs,#activity .activityTools,#activity .activityPolicy{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+#activity .activityTabs{background:var(--rail);padding:5px;border-radius:14px}
+#activity .activityTabs button{flex:1;justify-content:center;padding:10px 3px;white-space:nowrap}
+#activity [aria-pressed=true],#activity #logSave{background:var(--accent);color:var(--paper)}
+#activity label{display:flex;align-items:center;gap:7px;margin:0}
+#activity #logQuery{flex:1 1 230px;min-width:100px}
+#activity #logDays{width:87px;padding:7px}
+#activity #logFailed{width:16px;accent-color:var(--accent)}
+#activity #logClear{margin-left:auto;color:#bf5949}
+#activity :is(#logHint,small){display:block;color:var(--muted);font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+#logRows article{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px;border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}
+#logRows time{font-size:13px;text-align:right}
+.logResult{font-size:12px;background:var(--tint);color:var(--accent);border-radius:20px;padding:4px 9px}
+.logResult.logFailure{color:#b84938;background:#ffe8df}
+#activity #logMore:not([hidden]){display:flex;margin:auto}
+@media(max-width:620px){#logRows article{grid-template-columns:minmax(0,1fr) auto;gap:6px}#logRows time{grid-column:1/-1;display:flex;gap:10px;align-items:center;color:var(--muted)}#activity button{font-size:13px;padding:8px}#activity .activityTabs{gap:1px}}

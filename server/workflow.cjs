@@ -138,7 +138,7 @@ async function ask(config,stage,input,signal,report){
  const rules=categories[stage]?' 必须包含以下每种类别：'+categories[stage].join('、')+'。只返回 JSON {"items":[{"type":"类别","title":"具体标题","aliases":"逗号分隔别名，合集需包括所有成员名和昵称","text":"Markdown 详述"}]}。最多 12 条。':''
  const messages=[{role:'system',content:background+instructions[stage]+rules},{role:'user',content:JSON.stringify(input)}]
  let result
- try{result=await complete({...config,messages,signal:AbortSignal.any([signal,AbortSignal.timeout(180000)])})}
+ try{result=await complete({...config,stage,messages,signal:AbortSignal.any([signal,AbortSignal.timeout(180000)])})}
  catch(e){fail(e.name==='TimeoutError'?'模型响应超时，可继续本步骤':e instanceof TypeError?'模型连接失败，请检查配置':e.message)}
  report?.(result.reasoning)
  if(stage==='expand'&&(!result.warning||result.warning.includes('长度上限')))return parsePlot(result.output,input.事件,!!result.warning)

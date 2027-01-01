@@ -1,4 +1,4 @@
-const cache='xiaobai-4.0.2'
+const cache='xiaobai-4.0.3'
 self.oninstall=e=>e.waitUntil((async()=>{
  const c=await caches.open(cache)
  const r=await fetch('/',{cache:'reload'})
@@ -11,5 +11,14 @@ self.onactivate=e=>e.waitUntil(self.clients.claim())
 self.onfetch=e=>{
  const url=new URL(e.request.url)
  if(url.origin!==location.origin||url.pathname.startsWith('/api/')||e.request.method!=='GET')return
- e.respondWith(fetch(e.request).catch(async()=>await (await caches.open(cache)).match(e.request,{ignoreSearch:true})||Response.error()))
+ e.respondWith((async()=>{
+  const local=await caches.open(cache)
+  const exact=await local.match(e.request)
+  if(exact&&url.search==='?v=4.0.3')return exact
+  try{
+   const response=await fetch(e.request)
+   if(response.ok||response.status<429)return response
+   return exact||response
+  }catch{return exact||await local.match(e.request,{ignoreSearch:true})||Response.error()}
+ })())
 }
