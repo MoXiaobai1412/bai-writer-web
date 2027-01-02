@@ -1,4 +1,4 @@
-# 小白写作 · Web 4.1.3
+# 小白写作 · Web 4.2.0
 
 在自己的电脑上写作、管理人物与设定、整理长篇小说，并把选中的章节导出为离线阅读文件。这个仓库提供 Web 前端、Node.js 服务端和 AI Skill。Windows 和 Android 客户端从发行页下载。
 
@@ -12,14 +12,14 @@
 
 | 平台 | 当前版本 | 备用入口 |
 | --- | --- | --- |
-| Windows x64 | [下载 ZIP](https://github.com/MoXiaobai1412/bai-writer-web/releases/download/v4.1.3/bai-writer-Windows-x64-4.1.3.zip) | [从最新发行版下载](https://github.com/MoXiaobai1412/bai-writer-web/releases/latest/download/bai-writer-Windows-x64-4.1.3.zip) |
-| Android | [下载 APK](https://github.com/MoXiaobai1412/bai-writer-web/releases/download/v4.1.3/bai-writer-Android-4.1.3.apk) | [从最新发行版下载](https://github.com/MoXiaobai1412/bai-writer-web/releases/latest/download/bai-writer-Android-4.1.3.apk) |
+| Windows x64 | [下载 ZIP](https://github.com/MoXiaobai1412/bai-writer-web/releases/download/v4.2.0/bai-writer-Windows-x64-4.2.0.zip) | [从最新发行版下载](https://github.com/MoXiaobai1412/bai-writer-web/releases/latest/download/bai-writer-Windows-x64-4.2.0.zip) |
+| Android | [下载 APK](https://github.com/MoXiaobai1412/bai-writer-web/releases/download/v4.2.0/bai-writer-Android-4.2.0.apk) | [从最新发行版下载](https://github.com/MoXiaobai1412/bai-writer-web/releases/latest/download/bai-writer-Android-4.2.0.apk) |
 
-直链显示 404 时，请从[指定版本发行页](https://github.com/MoXiaobai1412/bai-writer-web/releases/tag/v4.1.3)手动选择附件。已安装 GitHub CLI 的用户也可以在空目录运行以下命令，Android 用户把 ZIP 文件名换成表中的 APK 文件名。
+直链显示 404 时，请从[指定版本发行页](https://github.com/MoXiaobai1412/bai-writer-web/releases/tag/v4.2.0)手动选择附件。已安装 GitHub CLI 的用户也可以在空目录运行以下命令，Android 用户把 ZIP 文件名换成表中的 APK 文件名。
 
 ```powershell
-gh release download v4.1.3 --repo MoXiaobai1412/bai-writer-web --pattern "bai-writer-Windows-x64-4.1.3.zip" --pattern "SHA256SUMS.txt"
-Get-FileHash ".\bai-writer-Windows-x64-4.1.3.zip" -Algorithm SHA256
+gh release download v4.2.0 --repo MoXiaobai1412/bai-writer-web --pattern "bai-writer-Windows-x64-4.2.0.zip" --pattern "SHA256SUMS.txt"
+Get-FileHash ".\bai-writer-Windows-x64-4.2.0.zip" -Algorithm SHA256
 Get-Content ".\SHA256SUMS.txt"
 ```
 
@@ -103,7 +103,7 @@ curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:8787/api/items
 - 工具 → 协作与试读。只分享选中的章节，站内账号可受邀编辑。选段后右键添加批注，访客可在原浏览器编辑和删除自己的新批注。访客链接只读或批注，限时有效，旧客户端首次升级可能需要重新登录。
 - 书架 → 按思路创作。选择题材、主题、情节和人物，确认书名与大纲、建库并按章节写作。原有一键成书仍可使用。
 - 书架 → 参考书。支持单本 64 MiB 的 UTF-8 TXT 或 Markdown 文件。仅上传有权使用的文本。参考书存放在独立表，不会自动加入写作上下文或普通工作区导出。AI 写作可为本次请求手动选择一段参考文字。
-- 创作助手勾选整理资料，或打开设定 Agent，可为本次请求选择直接入库。新增、更新自动提交，删除仍需单独确认。
+- 创作助手默认讨论剧情，可勾选本书章节和普通或特殊资料。复杂任务按需检索、阅读、构思、整理资料和起草正文，每轮最多 6 个工具步骤，可能产生多次模型费用。默认先预览，正文与资料分开确认。只问答模式禁止写入。使用「仅资料工具」时可选择直接入库，删除仍需单独确认。
 - 工具右上角可切换作品，导出页支持混选章节和资料以及十种 HTML 背景配色。统计按手写、AI、API 和未知历史来源估算。目录和资料可多选拖到回收站。
 - 书架和资料库直接拖动手柄排序，资料可跨分类移动。右键或长按作品、分卷、章节、分类、资料可用快捷菜单。编辑器内按 Ctrl + K 查找命令。
 

@@ -51,16 +51,20 @@ Object.assign(deskActions,{
 
 const authorThreads=new Map()
 let author
+function authorTrace(r){
+ return (r.steps?.length?'<details class="sourceNote"><summary>工具记录 · '+r.steps.length+' 步</summary>'+r.steps.map((x,i)=>'<div>'+(i+1)+' · '+esc(x)+'</div>').join('')+'</details>':'')+
+ (r.proposal?'<details class="sourceNote"><summary>资料助手答复</summary>'+esc(r.proposal)+'</details>':'')
+}
 function authorRow(r,i){
  const s=author
  const extra=`${r.plan?`<details class="planNote"><summary>写作提纲</summary>${esc(r.plan)}${reasonBadge(r.planReason)}</details>`:''}${r.sources?.length?`<details class="sourceNote"><summary>本次提供的上下文 · ${r.sources.length}</summary>${esc(r.sources.join('、'))}</details>`:''}`
  const changes=r.changes?.length?`<details ${i===s.rows.length-1?'open':''}><summary>${r.undone?'已撤销':'已写入'} · ${r.changes.length} 处</summary>${r.changes.map(e=>`<div>${e.old?'<del>'+esc(e.old)+'</del>':''}<ins>${esc(e.text)}</ins></div>`).join('')}</details>`:''
- return `<div class="authorQ">${esc(r.question)}</div><div class="authorA">${reasonBadge(r.reasoning)}${esc(r.answer)}${extra}${changes}${s.last===r&&r.rev===current.rev&&!r.undone?btn('undoAuthor','撤销本次改稿','undo'):''}</div>`
+ return `<div class="authorQ">${esc(r.question)}</div><div class="authorA">${reasonBadge(r.reasoning)}${esc(r.answer)}${authorTrace(r)}${extra}${changes}${s.last===r&&r.rev===current.rev&&!r.undone?btn('undoAuthor','撤销本次改稿','undo'):''}</div>`
 }
 function authorPreview(){
  const p=author.preview
  if(!p)return ''
- return `<div class="authorQ">${esc(p.row.question)}</div><div class="authorA pendingEdits">${reasonBadge(p.row.reasoning)}<b>待确认 · 原文尚未改动</b>${p.row.plan?`<details><summary>写作提纲</summary>${esc(p.row.plan)}</details>`:''}
+ return `<div class="authorQ">${esc(p.row.question)}</div><div class="authorA pendingEdits">${reasonBadge(p.row.reasoning)}<b>待确认 · 原文尚未改动</b><div>${esc(p.row.answer)}</div>${authorTrace(p.row)}${author.refs?.pending.length?'<small>处理完正文建议后，可继续确认资料草案。</small>':''}${p.row.plan?`<details><summary>写作提纲</summary>${esc(p.row.plan)}</details>`:''}
  ${p.edits.map((e,i)=>{
   const old=p.doc.text.slice(e.start,e.end),line=p.doc.text.slice(0,e.start).split('\n').length
   return `<div class="decisionRow"><input type="checkbox" checked data-pick="${i}" aria-label="采纳建议 ${i+1}"><details name="draftReview" ${i===0?'open':''}><summary><b>第 ${line} 段 · ${old?'替换':'插入'}</b><span>${esc(e.text)}</span></summary><div class="compareEdit"><section><small>${old?'原文':'插入位置前文'}</small><p>${esc(old||p.doc.text.slice(Math.max(0,e.start-100),e.start)||'章首')}</p></section><label>建议 · 可编辑<textarea rows="4" data-revision="${i}" aria-label="建议 ${i+1}"></textarea></label></div></details></div>`
@@ -94,7 +98,7 @@ async function askAuthorLibrary(s,args,signal){
   storage[key]=s.refs.thread
  }
  const {book,source,rev,start,at,history,request,mode}=args
- return api('library-chat','POST',{author:true,book,pin:source,rev,start,at,history,action:'ask',message:request,mode:mode==='ask'?'discuss':'assist',thread:s.refs.thread,revision:s.refs.revision},signal)
+ return api('library-chat','POST',{author:true,book,pin:source,rev,start,at,history,action:'ask',message:request,mode:mode==='ask'?'discuss':'assist',picks:args.picks,steps:args.steps,original:args.original,thread:s.refs.thread,revision:s.refs.revision},signal)
 }
 async function decideAuthorRefs(drop){
  const s=author,panel=$('#authorPanel')
@@ -120,13 +124,14 @@ async function decideAuthorRefs(drop){
 
 function authorView(){
  const s=author
- const hints=[['search','查设定','查一下资料库中「」的设定和相关人物，列出出处。'],['layers','整理资料','从选段或本章提取新增人物和设定，核对已有资料，分条补充，保留副链接。'],['pen-line','续写一段','帮我续写 500 字，紧接上文的最后一个动作，结尾留一个疑问。'],['messages-square','润色对白','帮我优化对白，保留口癖和人物之间的信息差，让说话更自然。'],['sun','补环境描写','在「」之后补一小段环境描写，从角色此刻最在意的声音或气味入手。'],['lightbulb','聊聊动机','这一章的动机和前文有矛盾吗？只讨论，不改稿。']]
- const welcome=`<div class="authorWelcome">${icon('sparkles')}<h3>这章想怎么写？</h3><p>可以选中正文提取设定，也可以直接说要查、新增、修改或删除哪条资料。</p><div>${hints.map(([i,title,t])=>btn('authorHint',title,i,t)).join('')}</div></div>`
+ const hints=[['workflow','多步创作','先查阅人物资料和上章结尾，构思一场冲突，整理新增伏笔，再续写 500 字。'],['search','查设定','查一下资料库中「」的设定和相关人物，列出出处。'],['layers','整理资料','从选段或本章提取新增人物和设定，核对已有资料，分条补充，保留副链接。'],['pen-line','续写一段','帮我续写 500 字，紧接上文的最后一个动作，结尾留一个疑问。'],['messages-square','润色对白','帮我优化对白，保留口癖和人物之间的信息差，让说话更自然。'],['sun','补环境描写','在「」之后补一小段环境描写，从角色此刻最在意的声音或气味入手。'],['lightbulb','聊聊动机','这一章的动机和前文有矛盾吗？只讨论，不改稿。']]
+ const welcome=`<div class="authorWelcome">${icon('sparkles')}<h3>想聊聊这章的哪个情节？</h3><p>默认讨论剧情。需要时我会查阅本书、整理资料或起草正文，改动由你确认。</p><div>${hints.map(([i,title,t])=>btn('authorHint',title,i,t)).join('')}</div></div>`
  modal('创作助手',`<div id="authorPanel">
  <div class="authorBar"><b>${esc(current.title)}</b>${s.preview?'':btn('newAuthor','新对话','plus')}</div>
+  ${s.preview?'':sourceChooser()}
  <div id="authorLog" aria-live="polite">${s.rows.map(authorRow).join('')+authorPreview()+authorProposals(s)||welcome}</div>
- ${s.preview?`<div class="authorBar">${btn('dropAuthor','放弃改稿','x')}${btn('toggleDraftRows','全选 / 清空','check-check')}${btn('applyAuthor','应用勾选项','check','','solid')}</div><small id="authorStatus">勾选要保留的改动，也可以直接修改建议。</small>`:`<div class="authorBar authorOptions"><label class="check"><input type="checkbox" id="refOnly" ${s.library?'checked':''}>整理资料</label><label class="check"><input type="checkbox" id="planFirst" ${s.planFirst?'checked':''}>先构思</label><select id="authorMode" aria-label="执行方式"><option value="auto">按指令直接改稿</option><option value="preview">逐条确认改稿</option><option value="ask">只问答</option><option value="direct" hidden>直接入库</option></select></div>
- <textarea rows="3" maxlength="3000" id="authorInput" placeholder="输入写作要求，或说「给巨鲸的人物卡加上昵称鲸鲸」…"></textarea>
+ ${s.preview?`<div class="authorBar">${btn('dropAuthor','放弃改稿','x')}${btn('toggleDraftRows','全选 / 清空','check-check')}${btn('applyAuthor','应用勾选项','check','','solid')}</div><small id="authorStatus">勾选要保留的改动，也可以直接修改建议。</small>`:`<div class="authorBar authorOptions"><label class="check"><input type="checkbox" id="refOnly" ${s.library?'checked':''}>仅资料工具</label><label class="check"><input type="checkbox" id="planFirst" ${s.planFirst?'checked':''}>先构思</label><select id="authorMode" aria-label="执行方式"><option value="auto">直接改稿</option><option value="preview">逐条确认改稿</option><option value="ask">只问答</option><option value="direct" hidden>直接入库</option><option value="agent">对话 · 按需调用工具</option></select></div>
+ <textarea rows="3" maxlength="3000" id="authorInput" placeholder="聊聊剧情，或交给我一个多步任务…"></textarea>
  <div class="authorBar"><small id="authorStatus" role="status"></small><button data-a="stopAuthor" hidden>${icon('pause')}暂停</button>${btn('askAuthor','发送','send','','solid')}</div>`}</div>`)
  const log=$('#authorLog')
  log.scrollTop=s.preview?$('.pendingEdits').offsetTop-log.offsetTop:log.scrollHeight
@@ -141,6 +146,15 @@ function authorView(){
   countPicked()
   return
  }
+ wireSources()
+ const picker=$('#refChooser')
+ const refresh=picker.onchange
+ for(const el of picker.querySelectorAll('[data-ref]'))el.checked=s.picks?.some(x=>x.key===el.dataset.ref)||false
+ picker.onchange=e=>{
+  refresh()
+  s.picks=[...picker.querySelectorAll('[data-ref]:checked')].map(el=>({key:el.dataset.ref,rev:+el.dataset.rev}))
+ }
+ picker.onchange()
  $('#authorMode').value=s.mode
  const box=$('#authorInput')
  box.value=s.nextDraft||'';s.nextDraft=''
@@ -151,13 +165,17 @@ function authorView(){
   options[0].textContent=s.library?'确认后入库':'按指令直接改稿'
   options[1].hidden=s.library
   options[3].hidden=!s.library
+  options[4].hidden=s.library
+  if(s.library&&s.mode==='agent')s.mode=$('#authorMode').value='auto'
+  if(!s.library&&s.wasLibrary)s.mode=$('#authorMode').value='agent'
+  s.wasLibrary=s.library
   if(s.library&&s.mode==='preview'||!s.library&&s.mode==='direct')s.mode=$('#authorMode').value='auto'
   $('#planFirst').disabled=s.library
   if(s.library){
    $('#authorStatus').textContent=s.mode==='ask'?'仅检索 · 不改资料':s.mode==='direct'?'新增和修改直接入库 · 删除仍需确认':'仅处理资料 · 确认后入库'
    return
   }
-  $('#authorStatus').textContent=[s.start===s.at?'本章':'选段 '+count(body.value.slice(s.start,s.at))+' 字',s.planFirst?'先构思':'自动识别',s.mode==='ask'?'不改原文':s.mode==='preview'?'确认后写入':'改稿可撤销'].join(' · ')
+  $('#authorStatus').textContent=[s.start===s.at?'本章':'选段 '+count(body.value.slice(s.start,s.at))+' 字',s.planFirst?'先构思':'自动识别',s.mode==='ask'?'不改原文':s.mode==='agent'?'改动待确认':s.mode==='preview'?'确认后写入':'改稿可撤销'].join(' · ')
  }
  $('#refOnly').onchange=$('#authorMode').onchange=$('#planFirst').onchange=describe
  describe()
@@ -197,7 +215,7 @@ Object.assign(deskActions,{
   if(current?.type!=='章节'||!closeRef())return
   finishProse();await flush()
   const slot=draftKey+':'+current.id
-  author={slot,rows:authorThreads.get(slot)||[],mode:'auto',start:body.selectionStart,at:body.selectionEnd}
+  author={slot,rows:authorThreads.get(slot)||[],mode:'agent',picks:[],start:body.selectionStart,at:body.selectionEnd}
   const s=author
   authorView()
   if(storage[s.slot+':library']){
@@ -208,7 +226,7 @@ Object.assign(deskActions,{
   if(author.pending||author.loading)return
   if(author.refs?.pending.length&&!confirm('未应用的方案将保留在设定 Agent 的历史对话中。继续新建？'))return
   delete storage[author.slot+':library']
-  author.refs=null;author.library=false;author.last=null
+  author.refs=null;author.library=false;author.last=null;author.picks=[];author.mode='agent';author.planFirst=false
   author.rows=[];authorThreads.delete(author.slot);authorView()
  },
  dropAuthorRef(i){return decideAuthorRefs(+i)},
@@ -262,10 +280,11 @@ Object.assign(deskActions,{
   const s=author,panel=$('#authorPanel'),doc=current,box=$('#authorInput'),question=box.value.trim()
   if(s.pending||s.loading||!question||!writable()||dirty||saving)return
   s.pending=true;s.mode=$('#authorMode').value
+  $('#refChooser').open=false
   const controller=new AbortController()
   const stop=s.stop=()=>controller.abort()
   dialog.addEventListener('close',stop,{once:true})
-  const controls=panel.querySelectorAll('textarea:not(#authorInput),button:not([data-a=stopAuthor]),select,input')
+  const controls=panel.querySelectorAll('textarea:not(#authorInput),button:not([data-a=stopAuthor]),select,input:not(:disabled)')
   controls.forEach(el=>el.disabled=true)
   const cancel=panel.querySelector('[data-a=stopAuthor]'),send=panel.querySelector('[data-a=askAuthor]')
   cancel.hidden=false;send.hidden=true
@@ -275,7 +294,62 @@ Object.assign(deskActions,{
   box.oninput=()=>s.nextDraft=box.value
   const live=()=>dialog.open&&panel.isConnected&&!controller.signal.aborted
   try{
-   const args={libraryTools:true,pendingTitles:s.refs?.pending.map(c=>c.title||c.old.title).join("、"),book:doc.book,source:doc.id,rev:doc.rev,start:s.start,at:s.at,mode:s.mode,request:question,history:s.rows.slice(-8).map(({question,answer,undone})=>({question,answer:undone?'改动已撤销':answer}))}
+   const args={picks:s.picks,libraryTools:true,pendingTitles:s.refs?.pending.map(c=>c.title||c.old.title).join("、"),book:doc.book,source:doc.id,rev:doc.rev,start:s.start,at:s.at,mode:s.mode,request:question,history:s.rows.slice(-8).map(({question,answer,undone})=>({question,answer:undone?'改动已撤销':answer}))}
+   if(!s.library&&(s.mode==='agent'||s.mode==='ask')){
+    const steps=[],sources=new Set(),trace=[]
+    const call=extra=>api('ideas','POST',{...args,steps,...extra},controller.signal)
+    let edits=[],answer='',reasoning,proposal=''
+    const labels={search:'检索本书',read:'阅读材料',plan:'构思方案',library:'整理资料',write:'撰写正文'}
+    const advance=(name,task='')=>{
+     status.textContent=name+(task?' · '+task.slice(0,32):'')
+     status.title=task
+    }
+    const collect=r=>{for(const x of r.sources||[])sources.add(x)}
+    if(s.planFirst){
+     advance('构思方案')
+     const p=await call({action:'blueprint',libraryTools:false})
+     if(!live())return
+     steps.push({tool:'plan',task:question,result:p.plan});collect(p);trace.push('构思方案')
+    }
+    try{
+    for(let i=steps.length;i<=6;i++){
+     advance(i?'已完成 '+i+' 步 · '+labels[steps.at(-1).tool]+'，正在继续…':'正在理解你的问题…')
+     const r=await call({action:'assistant'})
+     if(!live())return
+     reasoning=r.reasoning;collect(r)
+     if(!r.step){answer=r.answer;break}
+     const step=r.step
+     if(!Object.hasOwn(labels,step.tool)||s.mode==='ask'&&['write','library'].includes(step.tool))throw Error('当前模式不允许此操作')
+     advance(labels[step.tool],step.task)
+     if(step.tool==='library'){
+      const j=await askAuthorLibrary(s,{...args,request:step.task,original:question,steps},controller.signal)
+      if(!live())return
+      s.refs=j
+      const m=j.messages.at(-1)
+      proposal=[m.text,m.warning].filter(Boolean).join('\n')
+      collect({sources:m.sources?.map(x=>x.title)})
+      step.result='尚未入库。'+proposal.slice(0,1700)+'\n'+j.pending.map(c=>[c.op,c.title||c.old?.title,c.text?.slice(0,1200)].join(' ')).join('\n').slice(0,2800)
+     }else if(step.tool==='write'){
+      const draft=await call({action:'compose',libraryTools:false,mode:'preview',original:question,request:step.task,plan:steps.find(x=>x.tool==='plan')?.result})
+      if(!live())return
+      edits=draft.edits;collect(draft)
+      step.result='尚未改动正文。'+draft.answer+'\n'+edits.map(e=>e.text).join('\n').slice(0,4200)
+     }else collect(step)
+     trace.push(labels[step.tool]+(step.task?' · '+step.task.slice(0,90):''))
+     steps.push(step)
+    }
+    }catch(err){
+     if(!edits.length&&!proposal||!panel.isConnected||!dialog.open)throw err
+     answer=(controller.signal.aborted?'已暂停。':'后续步骤未完成：'+err.message)+' 已保留前面生成的草案，尚未写入。'
+    }
+    const row={question,answer:answer||proposal||'已完成本轮处理。',sources:[...sources],reasoning,steps:trace,plan:steps.find(x=>x.tool==='plan')?.result}
+    if(proposal&&proposal!==row.answer)row.proposal=proposal
+    if(edits.length){
+     s.preview={doc,row,edits}
+     return authorView()
+    }
+    return retainAuthor(s,row)
+   }
    const library=async()=>{
     status.textContent='正在检索本书资料、核对已有设定…'
     let j=await askAuthorLibrary(s,args,controller.signal)

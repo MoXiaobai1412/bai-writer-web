@@ -223,3 +223,22 @@ dialog:has(.organizer){width:min(740px,96vw)}
 #readerEditor .readerAside small{line-height:1.7}
 @media(max-width:760px){#readerEditor .readerAside{position:static}.readerToolbar h2{font-size:17px}.readerToolbar{gap:6px}.readerToolbar button{font-size:13px;padding:9px}}
 
+
+#workspaceDialog[open]:has(#authorPanel){width:min(940px,96vw)}
+#authorPanel{position:relative}
+#authorPanel .authorOptions{flex-wrap:wrap;justify-content:flex-start;gap:6px 14px}
+#authorPanel .authorOptions label{margin:0;font-size:13px}
+#authorPanel .authorOptions select{margin-left:auto}
+#authorPanel #refChooser{margin:0;padding:7px 12px;flex:none;font-size:13px}
+#authorPanel #refChooser[open]{position:absolute;top:46px;left:0;right:0;z-index:5;max-height:75%;overflow:auto;background:var(--paper);box-shadow:0 10px 32px #0002}
+#authorPanel #refChooser p{font-size:12px;margin:6px 0}
+#authorPanel .sourcePool label[hidden]{display:none}
+#authorPanel #authorStatus{overflow-wrap:anywhere;min-width:0}
+#authorPanel .sourceNote div{padding:4px;white-space:pre-wrap}
+@media(max-width:600px){
+ #authorPanel #chosenCount{font-size:11px}
+ #authorPanel .authorOptions select{padding:6px;max-width:100%}
+ #authorPanel .authorOptions{gap:4px 8px}
+ #authorPanel #refChooser summary{gap:3px}
+ #authorPanel #authorInput{min-height:48px;max-height:14vh}
+}
