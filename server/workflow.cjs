@@ -136,7 +136,10 @@ function composeEdits(doc,b,r){
 
 async function ask(config,stage,input,signal,report){
  const rules=categories[stage]?' 必须包含以下每种类别：'+categories[stage].join('、')+'。只返回 JSON {"items":[{"type":"类别","title":"具体标题","aliases":"逗号分隔别名，合集需包括所有成员名和昵称","text":"Markdown 详述"}]}。最多 12 条。':''
- const messages=[{role:'system',content:background+instructions[stage]+rules},{role:'user',content:JSON.stringify(input)}]
+ const agent=require('./agent.cjs')
+ const design=stage==='chat'&&agent.characterRequest(input.需求)
+ const system=design&&input.格式重试?background+'只用 Markdown 直接回答本轮人物设计，包含姓名、动机、代价、关系、对白和出场矛盾，不返回 JSON 或工具调用。':background+instructions[stage]+rules+(design?'\n'+agent.characterPrompt:'')
+ const messages=[{role:'system',content:system},{role:'user',content:JSON.stringify(input)}]
  let result
  try{result=await complete({...config,stage,messages,signal:AbortSignal.any([signal,AbortSignal.timeout(180000)])})}
  catch(e){fail(e.name==='TimeoutError'?'模型响应超时，可继续本步骤':e instanceof TypeError?'模型连接失败，请检查配置':e.message)}
@@ -147,6 +150,20 @@ async function ask(config,stage,input,signal,report){
  if(['blueprint','style'].includes(stage)){
   if(!text||text.length>1500)fail('返回的建议为空或过长，请重试')
   return text
+ }
+ if(design){
+  const raw=text.replace(/<think>[\s\S]*?<\/think>/gi,'').trim()
+  const start=raw.search(/[\[{]/),end=Math.max(raw.lastIndexOf('}'),raw.lastIndexOf(']'))
+  for(const part of [raw,raw.slice(start,end+1)]){
+   try{
+    let parsed
+    try{parsed=JSON.parse(part)}catch{parsed=JSON.parse(part.replace(/,\s*([}\]])/g,'$1'))}
+    if(parsed?.tools?.length||agent.characterReply(parsed).answer)return parsed
+   }catch{}
+  }
+  if(raw&&!/^(?:\{|\[\s*\{)/.test(raw)&&!raw.includes('"changes"'))return {answer:raw,changes:[]}
+  if(input.格式重试)fail('人物方案未生成完整，请缩短人物要求再试。没有更改正文或资料。')
+  return ask(config,stage,{...input,格式重试:'上次结构无法读取。只输出一份可阅读的 Markdown 人物设计，不使用 JSON、工具或修改操作。'},signal,report)
  }
  if(stage==='draft')return text
  if(['prose','segment','rewrite'].includes(stage)){
@@ -509,6 +526,10 @@ function init(db,lowSpace){
     }
     if(action==='compose'||action==='blueprint'){
      if(!request||b.request.trim().length>3000||!Number.isInteger(b.start)||b.start<0||b.start>b.at)fail('请检查选区，口令限 3000 字符')
+     if(b.libraryTools===true&&require('./agent.cjs').characterRequest(request)){
+      if(action==='blueprint')return respond({plan:'核对本书设定与已有角色，设计新人物的动机、关系、语言和登场冲突。',sources:[]})
+      return respond({library:true,edits:[]})
+     }
      const selection=doc.text.slice(b.start,b.at)
      if(selection.length>18000||!selection&&doc.text.length>24000)fail('章节较长，请选中 18000 字符以内的片段')
      const earlier=lib.chapters.slice(0,index)

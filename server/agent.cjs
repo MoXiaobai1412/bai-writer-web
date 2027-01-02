@@ -65,6 +65,38 @@ function merge(lib,pending,changes,allowed,seen,full,query){
  if(next.size>48||JSON.stringify([...next.values()]).length>1500000)fail('待确认内容过多，请先处理已有方案')
  return [...next.values()]
 }
+function characterRequest(query){
+ const q=query.replace(/\s/g,'')
+ if(/修改|删除|更新|查找|检索|续写|改写|扩写|润色|改稿|写进正文|插入正文|写一[段章场]|出场片段|不要.{0,4}(?:设计|新建|创建)/u.test(q))return false
+ return /(?:设计|构思|创造|创建|新建|新增|生成|塑造|构建|设定|编写|想出|帮我想|捏).{0,36}(?:人物|角色|主角|配角|反派|男主|女主|人设)|(?:人物|角色|反派|配角)(?:卡|小传|档案)?设计/u.test(q)
+}
+const characterPrompt=String.raw`本轮明确要求设计人物。结合本书题材、世界观、人物关系和当前章节，创作有独立动机、弱点与代价的新角色。按要求的数量设计，未指定时只设计一人。主动取名，给出身份、目标、内在矛盾、与已有角色的联系、独特说话习惯、示例对白和首次登场的冲突。区分原创建议和已知事实，不重复已有角色。
+若需要查资料仍可先调用检索工具。最终 answer 要能独立阅读。协作模式下将完整原创设计作为人物草案，每人一条，如 {"answer":"设计思路与人物小传","changes":[{"op":"create","type":"人物","title":"角色全名","aliases":"昵称","text":"Markdown 人物小传"}]}。换行用 \n 转义。只讨论、只给建议、不入库时仅回答，changes 为空。不要修改或删除旧资料。`
+
+function characterReply(value){
+ const r=value||{}
+ const cards=Array.isArray(r)?r:(r.changes?.length||r.changes?.op)?r.changes:r.characters||r.character||r.items||r.card||r.人物卡||r.人物||r
+ const changes=[],descriptions=[]
+ for(const raw of Array.isArray(cards)?cards:[cards]){
+  if(!raw||typeof raw!=='object')continue
+  const card=raw.data&&typeof raw.data==='object'?raw.data:raw
+  const title=cut(card.title||card.name||card.姓名||card.名字,250)
+  const aliases=card.aliases||card.别名||card.昵称||''
+  let text=cut(card.text||card.content||card.markdown||card.正文||card.小传,120000)
+  if(!text){
+   const fields=Object.entries(card).filter(([key,v])=>!['op','action','id','type','title','name','姓名','名字','aliases','昵称','别名','reason','answer','changes','sources','tools','edits'].includes(key)&&v!=null)
+   text=fields.map(([k,v])=>'**'+k+'**\n'+(typeof v==='object'?JSON.stringify(v):v)).join('\n\n')
+  }
+  if(!title||!text)continue
+  descriptions.push('### '+title+'\n'+text)
+  if(raw.id||card.id||![undefined,'create','add','新增','新建'].includes(raw.op??raw.action))continue
+  if(card.type&&!['人物','角色','人物卡','角色卡','character'].includes(card.type))continue
+  changes.push({op:'create',type:'人物',title,text,aliases})
+ }
+ const answer=cut(r.answer||r.reply||r.message||r.回答,16000)||descriptions.join('\n\n')||cut(r.text||r.content||r.character,16000)
+ return {answer,changes,sources:r.sources}
+}
+
 async function converse({lib,state,query,allowed,mode,pin,context,call}){
  const refs=[...lib.refs,...lib.chapters]
  const docs=new Map(refs.map(x=>[x.id,{id:x.id,type:x.type,title:x.title,text:x.text,aliases:links.names(x).slice(1).join('，')}]))
@@ -117,6 +149,10 @@ async function converse({lib,state,query,allowed,mode,pin,context,call}){
    input.工具结果.push({请求:t,返回:tool(t)})
   }
  }
+ if(characterRequest(query)){
+  result=characterReply(result)
+  if(/只(?:讨论|给建议|要建议|聊聊)|(?:不要|不用|不必|暂不|别|不)(?:保存|入库|建卡|存入|写入)/u.test(query))mode='discuss'
+ }
  const answer=cut(result.answer,16000)
  if(!answer)fail('模型未返回回答')
  const sources=[...new Set(Array.isArray(result.sources)?result.sources:[])].filter(id=>seen.has(id)&&refs.some(x=>x.id===id)).slice(0,16).map(id=>({id,title:docs.get(id).title}))
@@ -127,4 +163,4 @@ async function converse({lib,state,query,allowed,mode,pin,context,call}){
  }
  state.messages=[...state.messages,{role:'user',text:query,pin:pin?docs.get(pin).title:undefined},{role:'assistant',text:answer,sources,log,warning}].slice(-200)
 }
-module.exports={converse,prompt}
+module.exports={converse,prompt,characterRequest,characterPrompt,characterReply}
