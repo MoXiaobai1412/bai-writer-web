@@ -97,7 +97,7 @@ function draw(){
  ${btn('import','导入与导出','arrow-left-right') }${btn('toolsHub','灵感箱','lightbulb','0')}${btn('trash','回收站','trash-2')}`
  renderContents()
  $('#crumb').textContent=book.title+'   /   '+(current.meta.volume||current.type)
- $('#tools').innerHTML=isRef(current)?btn('mountRef','挂载到右边页','panel-right-open',current.id)+btn('links','副链接 · '+(names(current).length-1),'link',current.id)+btn('libraryChat','设定 Agent','messages-square',book.id)+(['大纲','细纲'].includes(current.type)?btn('outlineChron','归纳时间线','route'):btn('historyChron','历史时间线','history'))+btn('noteMenu','更多','ellipsis'):(current.type==='章节'?btn('authorChat','创作助手','sparkles'):'')+btn('writeAI','AI 写作','pen-line')+btn('libraryChat','设定 Agent','messages-square',book.id)+btn('proof','校对','spell-check')+btn('more','更多','ellipsis')
+ $('#tools').innerHTML=isRef(current)?btn('mountRef','挂载到右边页','panel-right-open',current.id)+btn('links','副链接 · '+(names(current).length-1),'link',current.id)+(['大纲','细纲'].includes(current.type)?btn('outlineChron','归纳时间线','route'):btn('historyChron','历史时间线','history'))+btn('noteMenu','更多','ellipsis'):(current.type==='章节'?btn('authorChat','创作助手','sparkles'):'')+btn('proof','校对','spell-check')+btn('more','更多','ellipsis')
  renderDock();applyKit();trailButtons();noteEditor?.refresh()
  side();stats();icons()
  const tree=$('#tree')
@@ -119,7 +119,7 @@ function side(){
  return
  }
  const x=current, m=x.meta, refs=docs().filter(y=>!['章节','素材'].includes(y.type)&&y!==x)
- $('#right').innerHTML=`<div class="tabs">${btn('tab','文稿信息','notebook-pen','info',tab==='info'?'active':'')}${btn('tab','AI 助手','sparkles','ai',tab==='ai'?'active':'')}</div><div class="scroll grow">${tab==='info'?`
+ $('#right').innerHTML=`<div class="tabs">${btn('tab','文稿信息','notebook-pen','info',tab==='info'?'active':'')}${btn('tab','创作中心','sparkles','ai',tab==='ai'?'active':'')}</div><div class="scroll grow">${tab==='info'?`
  <h3>写作进度</h3><div class="metric">${count(x.text)} <small>/ ${Number(m.goal)||3000} 字</small></div><progress max="${Number(m.goal)||3000}" value="${count(x.text)}"></progress>
  ${x.type==='章节'&&!m.parent&&!m.conflictOf?finishControls():''}<details class="metaSettings"><summary>章节信息与目标</summary>${field('goal','本文目标',Number(m.goal)||3000,'number')}
  <label>状态<select id="status">${options(['未开始','写作中','待修订','定稿'],m.status)}</select></label>
@@ -745,6 +745,7 @@ function error(e){
 }
 document.onclick=e=>{
  const el=e.target.closest('[data-a]')
+ if(el?.closest('#right .authorTools'))document.body.classList.remove('showright')
  if(!e.target.closest('aside,dialog,[data-a=left],[data-a=right]'))document.body.classList.remove('showleft','showright');if(!el)return
  actions(el.dataset.a,el.dataset.id,el).catch(error)
 }

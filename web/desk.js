@@ -188,7 +188,7 @@ function tabTargets(mode,id,order){
   const related=deskMatches(id===current.id?current:data.get(id))
   ids.push(...order.filter(k=>related.has(k)))
  }
- return ids.filter(k=>!dock.pins.includes(k))
+ return ids.filter(k=>k!=='@story'&&!dock.pins.includes(k))
 }
 async function closeTabGroup(mode,id){
  const order=visibleTabIds(),owner=dockId
@@ -207,13 +207,11 @@ async function closeTabGroup(mode,id){
  dock.ids=dock.ids.filter(k=>!removed.has(k))
  dock.linked=(dock.linked||[]).filter(k=>!removed.has(k))
  dock.atlases=(dock.atlases||[]).filter(k=>!removed.has('@atlas'+k))
- if(removed.has('@story'))dock.hideStory=true
  if(removed.has(dock.chapter))dock.chapter=null
  dock.suppress=[...removed]
  if(mode==='others'&&data.get(id)?.type==='章节')dock.suppress.push(...deskMatches(data.get(id)).keys())
  storeDock()
  $('#desk')?.remove()
- if(noPages)return library()
  const focus=keep.includes(active)?active:keep.includes(id)?id:fallback||keep.at(-1)
  if(!focus)return library()
  if(focus.startsWith('@')){
@@ -222,7 +220,6 @@ async function closeTabGroup(mode,id){
    if(focus==='@story')await deskActions.plotHub()
    else await deskActions.atlasOpen(focus.slice(6))
   }
-  dock.hideStory=!keep.includes('@story')
   dock.noDoc=!docsLeft.length
   renderDock();icons()
  }else if(current.id!==focus||inPlot)await switchDoc(focus)
@@ -234,13 +231,11 @@ Object.assign(deskActions,{
   modal('标签设置',checkBox('autoLinkOpen','自动打开正文提及的关联资料',p.autoLinkOpen!==false)+
    checkBox('autoLinkClose','自动关闭不再关联的资料标签',p.autoLinkClose!==false)+
    '<small>切换章节或删去相关词时生效。手动打开和固定的标签会保留。手动关闭的关联资料可在标签列表中恢复。</small>'+
-   checkBox('storyVisible','显示剧情入口',!dock.hideStory)+btn('saveTabSettings','保存设置','check','','primary'))
+   btn('saveTabSettings','保存设置','check','','primary'))
  },
  async saveTabSettings(){
-  const show=$('#storyVisible').checked
   const options={autoLinkOpen:$('#autoLinkOpen').checked,autoLinkClose:$('#autoLinkClose').checked}
   await setAppearance(options)
-  dock.hideStory=!show
   if(!options.autoLinkOpen)dock.linked=[]
   dialog.close();renderDock();icons()
  }
@@ -256,7 +251,7 @@ function openTabMenu(el,x,y){
  if(doc?.type==='章节')commands.push(['related','关闭当前标签与关联标签','unlink'])
  menu.innerHTML=`<strong>${esc(tabLabel(id))}</strong>`+
   (isRef(doc)?action('mount','挂载到右边页','panel-right-open'):'')+
-  commands.map(([m,t,i])=>action(m,t,i,!tabTargets(m,id,order).length)).join('')+
+  commands.filter(([m])=>id!=='@story'||m==='others'||m==='right').map(([m,t,i])=>action(m,t,i,!tabTargets(m,id,order).length)).join('')+
   (doc?action('pin',dock.pins.includes(id)?'取消固定':'固定标签','pin'):'')+
   action('settings','标签设置','settings-2')
  document.body.append(menu);icons()

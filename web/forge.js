@@ -72,7 +72,7 @@ document.addEventListener('drop',e=>{
 },true)
 document.addEventListener('dragend',()=>{dragTab=null;if($('#panes'))delete $('#panes').dataset.drop})
 const kitCommands=[
- ['lab','创作中心','boxes'],['collabHub','协作与试读','users'],['quickBox','快捷操作','search'],['knowledgeMap','资料图谱','network'],['qualityKit','资料检查','list-checks'],['renameKit','全书改名','replace'],['splitPick','分屏','columns-2'],['typeKit','打字机','keyboard'],['editorKit','编辑器设置','sliders-horizontal'],['writingPrefs','智能排版','type'],['history','历史版本','history'],['notesList','批注','bookmark'],['proof','校对','spell-check'],['vault','版本与备份','archive'],['replace','查找替换','replace'],['cleanText','清理空行','eraser'],['clip','复制选段','copy'],['cutText','剪切选段','scissors'],['pasteText','粘贴','clipboard'],['authorChat','创作助手','sparkles'],['writeAI','AI 写作','pen-line'],['plotIdeas','情节展开','route'],['scene','模拟对话','messages-square']
+ ['collabHub','协作与试读','users'],['quickBox','快捷操作','search'],['knowledgeMap','资料图谱','network'],['qualityKit','资料检查','list-checks'],['renameKit','全书改名','replace'],['splitPick','分屏','columns-2'],['typeKit','打字机','keyboard'],['editorKit','编辑器设置','sliders-horizontal'],['writingPrefs','智能排版','type'],['history','历史版本','history'],['notesList','批注','bookmark'],['proof','校对','spell-check'],['vault','版本与备份','archive'],['replace','查找替换','replace'],['cleanText','清理空行','eraser'],['clip','复制选段','copy'],['cutText','剪切选段','scissors'],['pasteText','粘贴','clipboard'],['authorChat','创作助手','sparkles'],['writeAI','AI 写作','pen-line'],['plotIdeas','情节展开','route'],['scene','模拟对话','messages-square']
 ]
 function kitMenu(groups){
  const rows=[...kitCommands,...groups.flatMap(g=>g[1])]
@@ -125,7 +125,7 @@ function editorKit(source){
  const p=kitPrefs(source)
  const choices=(k,label,optionsList)=>'<label>'+label+'<select id="kit_'+k+'">'+options(optionsList,p[k])+'</select></label>'
  const inputs=(k,label,t='number')=>field('kit_'+k,label,p[k],t)
- const picks=(k,label)=>'<details><summary>'+label+' · 留空使用默认</summary><div class="kitRow">'+kitCommands.map(([id,t])=>'<label><input type="checkbox" name="kit_'+k+'" value="'+id+'" '+(p[k].includes(id)?'checked':'')+'> '+t+'</label>').join('')+'</div></details>'
+ const picks=(k,label)=>'<details><summary>'+label+' · 留空使用默认</summary><div class="kitRow">'+kitCommands.filter(([id])=>k!=='bar'||id!=='writeAI').map(([id,t])=>'<label><input type="checkbox" name="kit_'+k+'" value="'+id+'" '+(p[k].includes(id)?'checked':'')+'> '+t+'</label>').join('')+'</div></details>'
  modal('编辑器与补全',`<div class="kit">
  <h3>版面 · 像素</h3><div class="kitGrid">${inputs('font','字体名称','text')}${inputs('limit','最大宽度')}${inputs('margin','左右页边距')}${inputs('tracking','字间距')}${inputs('space','段落附加行距')}${inputs('caret','光标颜色','color')}</div>
  <div class="kitGrid"><label>常用字体<select id="fontPreset">${options(['自定义或导入','宋体','新宋体','楷体','仿宋','微软雅黑','黑体','等线','思源宋体','思源黑体','Noto Serif CJK SC','Noto Sans CJK SC','Microsoft YaHei','Georgia','serif','sans-serif','monospace'],p.font)}</select></label>${choices('fontWeight','正文字重',['300','400','500','600','700','800'])}${choices('slant','字形',['常规','斜体'])}</div><div id="fontDemo">月光穿过窗棂，照见信纸上的字。<br>Chapter 01 · 0123456789</div><small>预设使用设备已有字体，缺少时使用系统替代字体。可导入本地文件。</small>
@@ -181,8 +181,7 @@ function applyKit(){
  sheet.classList.toggle('typeKit',p.writer&&current.type==='章节')
  body.style.lineHeight=p.space?'calc('+Number(storage.line||2)+'em + '+p.space+'px)':String(+storage.line||2)
  const tools=$('#tools')
- if(p.bar.length)tools.innerHTML=p.bar.map(id=>btn(...kitCommands.find(r=>r[0]===id))).join('')+btn('fullMenu','更多','ellipsis')
- if(!tools.querySelector('[data-a=lab]'))tools.insertAdjacentHTML('afterbegin',btn('lab','创作中心','boxes'))
+ if(p.bar.length)tools.innerHTML=p.bar.filter(id=>id!=='writeAI').map(id=>btn(...kitCommands.find(r=>r[0]===id))).join('')+btn('fullMenu','更多','ellipsis')
  if(!tools.querySelector('[data-a=quickBox]'))tools.insertAdjacentHTML('afterbegin',btn('quickBox','','search'))
  tools.querySelector('[data-a=quickBox]').title='快捷操作 · Ctrl K'
  align();scheduleCaret()

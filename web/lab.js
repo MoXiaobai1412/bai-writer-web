@@ -27,7 +27,8 @@
  let page,session=0
  function view(k,html){
   page=k;session++
-  modal('创作中心 · '+book.title,'<div class="co" id="lab"><div class="labTabs">'+Object.entries(pages).map(([a,t])=>B('page',t,a,k===a)).join('')+'</div>'+html+'</div>')
+  const plot=a=>['world','time','map'].includes(a)
+  modal((plot(k)?'剧情':'创作中心')+' · '+book.title,'<div class="co" id="lab"><div class="labTabs">'+Object.entries(pages).filter(([a])=>plot(a)===plot(k)).map(([a,t])=>B('page',t,a,k===a)).join('')+'</div>'+html+'</div>')
   const el=$('#lab')
   el.onclick=async e=>{
    const b=e.target.closest('[data-lab]')
@@ -228,6 +229,11 @@
   const material=sources.filter(x=>chosen.includes(x.id)).map(x=>'【'+x.title+'】'+x.text).join('\n')
   const chapter=current.text
   return '文风：'+(book.meta.writingStyle||'')+'\n'+material+'\n【当前文稿】'+current.title+'\n'+chapter
+ }
+ deskActions.labTask=async task=>{
+  if(!Object.hasOwn(jobs,task))throw Error('未知创作任务')
+  kind=task;requestText=''
+  await deskActions.lab('ai')
  }
  actions.ai=()=>{
   sources=contextSources()

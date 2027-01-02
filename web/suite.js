@@ -168,7 +168,7 @@ function renderDock(){
  dock.linked=dock.linked.filter(id=>data.get(id)?.book===book.id&&!data.get(id).deleted&&!dock.ids.includes(id))
  const linked=dock.linked
  const tabs=[...dock.ids,...linked]
- root.innerHTML=`<button id="storyTab" ${dock.hideStory?'hidden':''} data-a="plotHub" title="剧情管理">${icon('network')}剧情</button><div class="tabLane">${tabs.map(id=>`<div draggable="${dock.ids.includes(id)}" data-tab="${esc(id)}" title="${esc(data.get(id)?.title)}" class="${hits.has(id)?'linkedTab':''} ${id===current.id?'front':''}">${btn('switchDoc',data.get(id)?.title||current.title,dock.pins.includes(id)?'pin':hits.has(id)?'link':'',id)}${btn('closeDoc','','x',id)}</div>`).join('')}</div><button data-a="tabSettings" title="标签设置" aria-label="标签设置">${icon('settings-2')}</button><button data-a="board" aria-label="关联标签与打开文稿">${icon('list-filter')}</button><button title="标签与分屏" data-a="splitPick">${icon('columns-2')}</button><button title="批注与书签 · Ctrl+Alt+M" data-a="notesList" aria-label="批注与书签">${icon('message-square')}</button><button title="版本与备份" data-a="vault">${icon('git-branch')}</button>`
+ root.innerHTML=`<button id="storyTab" data-a="plotHub" title="剧情管理 · 固定标签">${icon('network')}剧情</button><div class="tabLane">${tabs.map(id=>`<div draggable="${dock.ids.includes(id)}" data-tab="${esc(id)}" title="${esc(data.get(id)?.title)}" class="${hits.has(id)?'linkedTab':''} ${id===current.id?'front':''}">${btn('switchDoc',data.get(id)?.title||current.title,dock.pins.includes(id)?'pin':hits.has(id)?'link':'',id)}${btn('closeDoc','','x',id)}</div>`).join('')}</div><button data-a="tabSettings" title="标签设置" aria-label="标签设置">${icon('settings-2')}</button><button data-a="board" aria-label="关联标签与打开文稿">${icon('list-filter')}</button><button title="标签与分屏" data-a="splitPick">${icon('columns-2')}</button><button title="批注与书签 · Ctrl+Alt+M" data-a="notesList" aria-label="批注与书签">${icon('message-square')}</button><button title="版本与备份" data-a="vault">${icon('git-branch')}</button>`
  paintAtlasTabs()
  boardLabel()
  const lane=root.querySelector('.tabLane'),front=lane.querySelector('.front')
@@ -260,7 +260,7 @@ Object.assign(deskActions,{
   if(deskMatches(tabSource()).has(id))hideLinked(id)
   if(!dock.ids.includes(id)){renderDock();icons();return}
   if(dock.chapter===id){dock.chapter=null;$('#desk')?.remove()}
-  if(dock.ids.length===1){await savePane();await flush();return library()}
+  if(dock.ids.length===1)return closeTabGroup('one',id)
   dock.ids=dock.ids.filter(i=>i!==id)
   if(current.id===id)return switchDoc(dock.ids.includes(dock.chapter)?dock.chapter:dock.ids.at(-1))
   draw()
@@ -490,7 +490,7 @@ function plotView(){
  match.sort((a,b)=>plotKind?(book.meta.manualPlot?.includes(plotKind)?0:order(a.chapter)-order(b.chapter)):realOrder?(a.real||'').localeCompare(b.real||''):a.order-b.order)
  const label=id=>esc(data.get(id)?.title||'')
  pages.innerHTML=`<div class="pageWrap plotPage"><header><div><small>${esc(book.title)}</small><h1>${atlas?plotKinds[plotKind]:'剧情管理'}</h1></div><div class="grow"></div>${btn('write','返回正文','pen-line')}${btn('specialBrowse','批量管理','list-checks')}${btn('plotForm','新增','plus','','solid')}</header>
- ${atlas?'':chronBar()}<div class="atlasLinks">${[0,1].filter(k=>k!==atlasKind).map(k=>btn('atlasOpen',k?'人物关系图':'可视化时间线',k?'network':'route',k)).join('')}${atlas?btn('plotHub','剧情管理','list'):''}</div><div class="plotNav">${plotKinds.map((t,i)=>btn('plotKind',t,['route','network','scan-search','user-round'][i],i,i===plotKind?'active':'')).join('')}</div>
+ ${atlas?'':chronBar()}<div class="atlasLinks">${[0,1].filter(k=>k!==atlasKind).map(k=>btn('atlasOpen',k?'人物关系图':'可视化时间线',k?'network':'route',k)).join('')}${atlas?btn('plotHub','剧情管理','list'):btn('lab','人物背包','backpack','world')+btn('lab','世界日历','calendar-days','time')+btn('lab','故事地图','map','map')}</div><div class="plotNav">${plotKinds.map((t,i)=>btn('plotKind',t,['route','network','scan-search','user-round'][i],i,i===plotKind?'active':'')).join('')}</div>
  <div class="plotFilters"><label>截至章节${chooseDoc('plotChapter',plotAt,cs)}</label>
  ${!plotKind?`<label>世界线<select id="lineFilter"><option value="">全部世界线</option>${options(names,plotLine)}</select></label>`:`<label>关联人物${chooseDoc('plotWho',plotPerson,people)}</label>`}
  ${plotKind===0?checkBox('onlyPast','仅前史',historyOnly)+checkBox('byReal','按写作日期',realOrder):''}
@@ -630,7 +630,6 @@ Object.assign(deskActions,{
  async plotHub(){
   if(!book)throw Error('请先打开作品')
   finishProse();await savePane();await flush();dialog.close();routeShelf(false,false)
-  if(dock.hideStory){dock.hideStory=false;$('#storyTab').hidden=false;storeDock()}
   $('main').classList.add('inPlot');$('article').append(pages)
   pages.hidden=false;pages.scrollTop=0
   document.body.classList.remove('showleft','showright')

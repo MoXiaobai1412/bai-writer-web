@@ -6,11 +6,16 @@ const reasonBadge=status=>reasonLabel(status)?`<small class="reasonBadge">${icon
 function authorTools(){
  const chapter=current.type==='章节'
  const group=(name,rows)=>`<h3>${name}</h3><div class="authorGrid">${rows.map(([a,t,i,id])=>btn(a,t,i,id)).join('')}</div>`
- return `<div class="authorTools">${btn('lab','创作与校审','sparkles','ai','row')}<button data-a="models" class="aiProfile">${icon('cpu')}<span id="activeProfile">${esc(info.activeModel||(info.ai?'服务器默认':'配置模型'))}</span>切换 ${icon('chevron-right')}</button>${chapter?`<button data-a="authorChat" class="authorHero">${icon('sparkles')}<span><b>创作助手</b><small>聊剧情、改正文、整理资料</small></span>${icon('chevron-right')}</button>`:''}
- ${group('构思与写作',[['writeAI','写作工作台','pen-line'],['nameIdeas','自动取名','tags',book.id],...(chapter?[['branches','剧情分岔','git-fork'],['plotIdeas','情节展开','route'],['scene','模拟对话','messages-square'],['styleGuide','本书文风','feather']]:[])])}
+ const write=(t,i)=>['writeAI',t,i,t]
+ const lab=(t,i)=>['labTask',t,i,t]
+ return `<div class="authorTools"><button data-a="models" class="aiProfile">${icon('cpu')}<span id="activeProfile">${esc(info.activeModel||(info.ai?'服务器默认':'配置模型'))}</span>切换 ${icon('chevron-right')}</button>${chapter?`<button data-a="authorChat" class="authorHero">${icon('sparkles')}<span><b>创作助手</b><small>聊剧情、改正文、整理资料</small></span>${icon('chevron-right')}</button>`:''}
+ ${group('正文创作',[write('续写','pen-line'),write('章节起草','file-pen-line'),write('润色','wand-sparkles'),write('扩写','expand'),write('对白改写','messages-square'),write('精简套话','scissors'),write('章末悬念','eye'),write('场景转场','arrow-right-left'),lab('多方案创作','layers'),write('自由指令','terminal')])}
+ ${group('构思与推演',[['nameIdeas','自动取名','tags',book.id],write('角色设计','user-round'),write('场景拆解','blocks'),write('情节推演','route'),lab('剧情沙盘','boxes'),lab('伏笔设计','scan-search'),...(chapter?[['branches','剧情分岔','git-fork'],['plotIdeas','情节展开','route'],['scene','模拟对话','messages-square'],['styleGuide','本书文风','feather']]:[])])}
+ ${group('文风与修订',[lab('文风学习','feather'),lab('自动修订','file-check'),lab('节奏曲线','chart-line'),lab('机械感检查','bot'),lab('逻辑审计','list-checks'),lab('读者模拟','book-open')])}
  ${chapter?group('试读与校审',[['dialogue','对白流畅度检验','messages-square'],['optimize','优化建议','message-square-plus'],['notesList','批注与书签','messages-square'],['reader','读者试读','book-open-check'],['knowledge','人物知情','user-round-search'],['proof','校对','spell-check'],['writeAI','一致性检查','list-checks','一致性检查']]):''}
- ${group('设定与回顾',[['libraryChat','设定 Agent','layers',book.id],...(chapter?[['summarizePlot','剧情与关系归纳','network'],['extractAI','选段提取','scan-text'],['writeAI','章节记忆','book-marked','章节记忆'],['writeAI','伏笔追踪','scan-search','伏笔追踪']]:[])])}
- ${group('长篇任务',[['planAI','按需写章','pen-line',book.id],['planBook','一键成书','book-open',book.id],['jobsAI','任务进度','list-checks',book.id]])}</div>`
+ ${group('设定与回顾',[write('提炼大纲','list-tree'),['lab','分层记忆','layers','memory'],['libraryChat','设定 Agent','layers',book.id],...(chapter?[['summarizePlot','剧情与关系归纳','network'],['extractAI','选段提取','scan-text'],['writeAI','章节记忆','book-marked','章节记忆'],['writeAI','伏笔追踪','scan-search','伏笔追踪']]:[])])}
+ ${group('长篇任务',[['planAI','按需写章','pen-line',book.id],['planBook','一键成书','book-open',book.id],['jobsAI','任务进度','list-checks',book.id]])}
+ ${group('发布与管理',[['lab','发布与存稿','send','release'],['lab','审计与审批','clipboard-check','history'],['lab','离线与恢复','archive','backup']])}</div>`
 }
 
 let styleTarget
