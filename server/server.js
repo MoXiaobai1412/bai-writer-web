@@ -199,7 +199,7 @@ function start(dir='data'){
    const memberAccess=()=>internal
    if(p==='/api/logs'&&m==='POST')return internal?activity.api(uid,b,send):denied()
    if(p==='/api/reference'&&m==='POST'){
-    if(!memberAccess())return denied()
+    if(!memberAccess())return send(403,{code:'REFERENCE_LOGIN_REQUIRED',error:'参考书仅限网页或已验证的设备登录。请等待同步完成，退出后用站点、账号和密码重新登录，或使用网页新生成的连接码。API 密钥不能访问参考书。'})
     if(b.action==='list')return send(200,db.prepare('SELECT id,title,length(body) size FROM ref_books WHERE uid=? order by rowid desc').all(uid))
     if(b.action==='upload'){
      // Sequential one-MiB parts keep ordinary API and reverse proxy limits unchanged.
